@@ -922,13 +922,13 @@ def test_capture_replaces_bytes_that_are_not_utf8(monkeypatch):
     assert seen["stderr"] == subprocess.STDOUT
 
 
-# --- the deploy record (BR-DEPLOY-026) --------------------------------------
+# --- the reconcile record (BR-DEPLOY-026) --------------------------------------
 
 
 def _record_of(lines):
     assert len(lines) == 1, lines
     marker, _, payload = lines[0].partition(" {")
-    assert marker == "deploy record"
+    assert marker == "reconcile record"
     return json.loads("{" + payload)
 
 
@@ -1052,14 +1052,14 @@ def test_a_dry_run_prints_no_record(converging, commands):
 
 def test_the_probe_summary_joins_the_record(stack, monkeypatch):
     """BR-DEPLOY-026: with a probe URL, the record says what that URL answered."""
-    from cairn import deploy_record
+    from cairn import reconcile_record
 
-    monkeypatch.setattr(deploy_record, "_probe_once", lambda url: True)
+    monkeypatch.setattr(reconcile_record, "_probe_once", lambda url: True)
     lines: list[str] = []
 
     reconcile.run(
         _hot_swap_descriptor(
-            record=descriptor.DeployRecord(
+            record=descriptor.ReconcileRecord(
                 probe_url="https://erp.example.com/api/method/ping", probe_interval_ms=100
             )
         ),

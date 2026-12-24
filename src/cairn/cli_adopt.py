@@ -113,7 +113,7 @@ def reconcile_command(
 
 
 def _print_record(line: str) -> None:
-    """Print the deploy record on stdout, uncoloured, for journald and `jq` (`BR-DEPLOY-026`)."""
+    """Print the reconcile record on stdout, uncoloured, for journald and `jq` (`BR-DEPLOY-026`)."""
     typer.echo(line)
 
 

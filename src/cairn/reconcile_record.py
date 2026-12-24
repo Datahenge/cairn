@@ -1,6 +1,6 @@
-"""The deploy record: one line per converging pass (`BR-DEPLOY-026`, `ADR-082`).
+"""The reconcile record: one line per converging pass (`BR-DEPLOY-026`, `ADR-082`).
 
-A pass that starts to converge ends by printing ``deploy record {...}`` to stdout: which path
+A pass that starts to converge ends by printing ``reconcile record {...}`` to stdout: which path
 it took, whether ``bench migrate`` ran and what it wrote, how long each step took, and, with a
 probe URL set, what that URL answered while the pass ran. Stdout only (`BR-DEPLOY-019`):
 journald keeps it.
@@ -21,8 +21,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-#: The prefix that marks the line, so `grep 'deploy record'` finds one row per deploy.
-MARKER = "deploy record"
+#: The prefix that marks the line, so `grep 'reconcile record'` finds one row per deploy.
+MARKER = "reconcile record"
 
 #: A probe request that has not answered by then counts as a failure.
 PROBE_REQUEST_TIMEOUT_SECONDS = 10.0
@@ -86,7 +86,7 @@ def _probe_once(url: str) -> bool:
 
     The one seam tests replace, so a probe thread never runs a real request under test.
     """
-    request = urllib.request.Request(url, headers={"User-Agent": "cairn-deploy-probe"})
+    request = urllib.request.Request(url, headers={"User-Agent": "cairn-reconcile-probe"})
     try:
         with urllib.request.urlopen(request, timeout=PROBE_REQUEST_TIMEOUT_SECONDS) as answer:
             return 200 <= answer.status < 400
@@ -106,7 +106,9 @@ class Probe:
         self.interval = interval_ms / 1000
         self.samples: list[Sample] = []
         self._stop = threading.Event()
-        self._thread = threading.Thread(target=self._loop, name="cairn-deploy-probe", daemon=True)
+        self._thread = threading.Thread(
+            target=self._loop, name="cairn-reconcile-probe", daemon=True
+        )
 
     def start(self) -> Probe:
         self._thread.start()

@@ -106,13 +106,13 @@ A first deploy, or a stack that is not running, always uses `recreate`.
 
 ### `[record]`
 
-Every `reconcile` run that changes the stack ends with one line on stdout, `deploy record` followed by
+Every `reconcile` run that changes the stack ends with one line on stdout, `reconcile record` followed by
 JSON. It says whether the converge used `recreate` or `hot-swap`, whether `bench migrate` ran
 and for how long, which tables it wrote, and how long each step took. Under the timer, the line
 is in the journal:
 
 ```bash
-journalctl -u cairn-reconcile.service | grep 'deploy record'
+journalctl -u cairn-reconcile.service | grep 'reconcile record'
 ```
 
 | Key | Required | Meaning |
