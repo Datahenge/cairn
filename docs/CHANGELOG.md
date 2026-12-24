@@ -9,7 +9,23 @@ code changes live in git history.
 
 ---
 
-## 2026-11-20 (stale app JavaScript after a deploy; `ADR-082` proposed)
+## 2026-12-24 (ADR renumbering to avoid a collision with open pull requests)
+
+Open pull requests #2 to #5 on `version-16` (a downstream team's branches, none merged) use
+`ADR-082`, `ADR-083` and `ADR-084` for the deploy record, the retry back-off and the
+migrate-only-what-changed decisions. This branch had already used `ADR-082` and `ADR-083`.
+Brian chose to move this branch's two ADRs rather than ask the PR author to renumber.
+
+- `ADR-082` (asset cache policy) is now **`ADR-085`**; `ADR-083` (how traffic reaches the
+  frontend) is now **`ADR-086`**. Files renamed with `git mv`; every reference updated in
+  `AGENTS.md`, this file, `04h-lessons-frappe-asset-caching.md`, `docs/adr/README.md`,
+  `OPEN_DECISIONS.md` and `OPEN_WORK.md`. The 2026-11-20 entry below was rewritten to the new numbers.
+- Not done: the same pull requests also use `W-043` to `W-047`, which overlap this branch's
+  `W-045` to `W-047`. Left as is until Brian says otherwise.
+
+---
+
+## 2026-11-20 (stale app JavaScript after a deploy; `ADR-085` proposed)
 
 A client's users kept running an app's old form script for hours after a correct deploy. The
 cause is shared by every cairn target serving an app that lists plain `/assets/...` paths in
@@ -18,14 +34,14 @@ so a CDN or browser picks its own lifetime (4 hours behind Cloudflare). Nothing 
 
 - **Lessons:** `docs/technical/04h-lessons-frappe-asset-caching.md` (new), indexed in
   `04-lessons-learned.md`.
-- **`ADR-082`** (new, `exploratory`, `needs_user`): the frontend sends `immutable` for hashed
+- **`ADR-085`** (new, `exploratory`, `needs_user`): the frontend sends `immutable` for hashed
   bundles and `no-cache` for other `/assets` files. Queued in `docs/open/OPEN_DECISIONS.md`.
 - **`W-045`** (blocked on `ADR-081`): five hot-swap follow-ons seen in a downstream fork of
   `reconcile.py`. **`W-046`** (deferred): incremental build that runs `bench build`.
-  **`W-047`** (blocked on `ADR-082`): verify CDN behaviour, then document it.
+  **`W-047`** (blocked on `ADR-085`): verify CDN behaviour, then document it.
 - **`ADR-081`, first open point answered (Brian):** a few seconds of mixed versions during a hot
   swap is acceptable; no paired blue/green for now. The ADR stays `exploratory`; two points remain.
-- **`ADR-083`** (new, `exploratory`, `needs_user`): how traffic reaches the frontend, `none`,
+- **`ADR-086`** (new, `exploratory`, `needs_user`): how traffic reaches the frontend, `none`,
   `bundled` or `external`, from Brian's three host cases. Queued in `docs/open/OPEN_DECISIONS.md`.
 - **Client names removed** from the working tree (docs, archive, two `reconcile.py` comments,
   two test fixtures), replaced by generic wording. Git history is unchanged.

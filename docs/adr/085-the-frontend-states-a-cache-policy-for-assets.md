@@ -1,10 +1,10 @@
 ---
 status: exploratory
 owner: technical
-purpose: ADR-082 — proposed; the recipe's frontend sends an explicit cache policy for /assets so browsers and CDNs never keep stale plain-path JavaScript after a deploy
+purpose: ADR-085 — proposed; the recipe's frontend sends an explicit cache policy for /assets so browsers and CDNs never keep stale plain-path JavaScript after a deploy
 ---
 
-# ADR-082 — The frontend states a cache policy for `/assets`
+# ADR-085 — The frontend states a cache policy for `/assets`
 
 **Proposed:** 2026-11-20 (analysis from a stale-JavaScript incident on a client target; awaiting
 Brian). **Nothing here is accepted.** The recommendation and its alternatives are recorded so

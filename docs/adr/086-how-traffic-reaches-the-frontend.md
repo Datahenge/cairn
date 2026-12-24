@@ -1,10 +1,10 @@
 ---
 status: exploratory
 owner: technical
-purpose: ADR-083 — proposed; one deploy setting names how public traffic reaches the stack's frontend (no proxy, a cairn-bundled proxy, or the operator's own), and with it which overrides, checks and hot-swap rules apply
+purpose: ADR-086 — proposed; one deploy setting names how public traffic reaches the stack's frontend (no proxy, a cairn-bundled proxy, or the operator's own), and with it which overrides, checks and hot-swap rules apply
 ---
 
-# ADR-083 — How traffic reaches the frontend: none, bundled, or external
+# ADR-086 — How traffic reaches the frontend: none, bundled, or external
 
 **Proposed:** 2026-11-20 (Brian's framing of the cases; the shape below is a recommendation,
 awaiting Brian). **Nothing here is accepted.**

@@ -8,7 +8,7 @@ purpose: Durable findings about how Frappe names its JS and CSS files, what the 
 
 What turned out to be true about the files a Frappe Desk page loads from `/assets`, and how
 long a browser or CDN keeps them. Illuminates `BR-VEND-001` and `ADR-081`; the proposed
-response is `ADR-082`.
+response is `ADR-085`.
 
 _Last updated: 2026-11-20._
 
