@@ -9,6 +9,32 @@ code changes live in git history.
 
 ---
 
+## 2026-12-24 (a hot swap removes old containers with their volumes and keeps a failed candidate's log, `BR-DEPLOY-025`, `ADR-081`, `W-051`)
+
+Two changes to how a hot swap removes containers, made together because they touch the same
+lines.
+
+- **Volumes.** Proposed by Jack O'Regan Kenny in PR #5, whose commit sat on top of fork changes
+  not in `version-16` and could not be cherry-picked, so it is reimplemented here with his
+  idea and credit. The image declares `logs` as a volume, so every container gets an
+  anonymous one, and a plain `docker rm` left it behind: one per container, per deploy. Retired
+  web containers and failed candidates are now removed with `docker rm -v`, which removes only
+  anonymous volumes. `ADR-081` records the dependency: `sites` survives only because the
+  compose file mounts it. Volumes already left on a target are not removed;
+  `docker volume prune` (Docker 23 and later) clears them once.
+- **Candidate log (`W-051`).** Before a failed candidate is removed, its last 100 log lines are
+  read and appended to the failure report on stderr, for every candidate started, not only
+  the one that failed. The failure webhook never carries them (`BR-DEPLOY-020`); no webhook
+  code exists yet, and when it does it must not take the exception's text as its summary.
+
+The report also names any candidate that could not be removed, and cuts a log line at 500
+characters (Claude's addition, awaiting Brian's confirmation).
+
+PR #5 stays open until this lands, then closes with thanks. Tested against the fake compose
+project; not run on a real target (`W-044`).
+
+---
+
 ## 2026-12-24 (working layer moved to a private repository)
 
 At Brian's direction, cairn now has a separate private repository, checked out as `internal/`

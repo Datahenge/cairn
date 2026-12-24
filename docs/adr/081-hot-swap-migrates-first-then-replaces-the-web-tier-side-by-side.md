@@ -51,7 +51,8 @@ behavior unchanged) and `hot-swap`. Under `hot-swap`, a pass with a running stac
    nginx at once, so it stops addressing the old backend, then retire `websocket`. On a client's
    production target a reload after the `websocket` step left about 30 seconds of
    hung requests: the removed backend's address answers nothing, so nginx waits for its connect
-   timeout instead of failing over.
+   timeout instead of failing over. Each old container is removed with `docker rm -v`
+   (see "Removal takes the anonymous volumes").
 6. **Recreate the other services that run the image** (workers, scheduler) in place. Only one
    scheduler runs at a time.
 7. **Verify health**, as today.
@@ -153,5 +154,37 @@ Claude proposed both answers with the reasoning below; Brian confirmed them.
   as environment, failed step, image digest, timestamp and error summary, with no logs, and
   it POSTs to an operator-configured outside URL, while a container's log can hold a
   connection string or a site name. Brian agreed.
+
+### Removal takes the anonymous volumes
+
+*Proposed by Jack O'Regan Kenny (PR #5), reimplemented here against `version-16`. Brian
+approved reimplementing it on 2026-12-24 (rather than cherry-picking). The wording of this
+section is Claude's draft and awaits Brian's review.*
+
+- **The problem.** The image declares `logs` and `sites` as volumes. Every container therefore
+  gets an anonymous `logs` volume, holding that container's log files. A plain `docker rm`
+  keeps it, and a hot swap replaces every container that runs the image on every deploy, so
+  each deploy left several volumes behind. The PR reports a staging disk at 99%, and 23 such
+  volumes on a local stack after six deploys.
+- **The rule.** Every container a swap removes, the failed candidates and the retired web
+  containers, is removed with `docker rm -v`. `-v` removes only anonymous volumes; a named
+  volume is never touched.
+- **What it depends on.** The `sites` volume survives only because the compose file mounts it
+  as a named volume or a bind mount. The compose file cairn writes does (`sites:` in
+  `src/cairn/recipe/compose.yaml`), but the operator owns it after the first write
+  (`ADR-074`). A compose file that left `sites` unmounted would give a container an anonymous
+  `sites` volume, and `-v` would delete it with the container. The preflight does not check
+  for this today. Brian agreed on 2026-12-24 to leave it documented and add no guard: a stack
+  without a shared `sites` volume cannot serve a site, so the risk is mostly theoretical.
+- **Not done here.** Volumes already left on a target are not removed. `docker volume prune`
+  (Docker 23 and later: unused anonymous volumes only) clears them once, by the operator.
+  Workers and the scheduler are recreated by `compose up`, not removed by cairn, so they are
+  outside this rule. Whether recreation leaves volumes behind has not been checked.
+- **Claude's addition, not yet confirmed by Brian.** A log line in the failure report is cut at
+  500 characters and control characters (colour codes) are dropped, so one enormous line
+  cannot flood the terminal. The report also names any candidate that could not be removed,
+  instead of saying all were.
+- **Order with the log capture.** A candidate's log tail is read with `docker logs`, before
+  the removal; the removal does not lose it.
 
 *(BR-DEPLOY-003, BR-DEPLOY-003a, BR-DEPLOY-016, BR-DEPLOY-018, BR-DEPLOY-025, BR-VEND-001)*

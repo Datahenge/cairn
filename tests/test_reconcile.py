@@ -577,6 +577,7 @@ class Stack:
         self.containers = {name: [f"old-{name}"] for name in ("backend", "websocket", "frontend")}
         self.new_apps = new_apps
         self.ready = ready
+        self.logs: dict[str, str] = {}
 
     def try_(self, command, timeout, *, env_overrides=None):
         self.run.append(command)
@@ -592,9 +593,11 @@ class Stack:
             return subprocess.CompletedProcess(command, 1)
         return subprocess.CompletedProcess(command, 0)
 
-    def capture(self, command, *, env_overrides=None):
+    def capture(self, command, *, env_overrides=None, merge_stderr=False):
         self.run.append(command)
         text = " ".join(command)
+        if command[:2] == ["docker", "logs"]:
+            return self.logs.get(command[-1])
         if "config --format json" in text:
             return json.dumps({"services": self.services})
         if "ps -q" in text:
@@ -727,7 +730,7 @@ def test_an_unready_candidate_is_removed_and_the_old_stack_keeps_serving(stack, 
         reconcile.run(_hot_swap_descriptor())
 
     steps = [" ".join(command) for command in stack.run]
-    assert "docker rm -f new-backend" in steps
+    assert "docker rm -f -v new-backend" in steps
     assert not any(step.startswith("docker stop") for step in steps)
 
 
@@ -766,3 +769,154 @@ def test_hot_swap_quits_the_old_nginx_gracefully_before_stopping_it(stack):
     assert _index(steps, "docker exec old-frontend nginx -s quit") < _index(
         steps, "docker stop -t 30 old-frontend"
     )
+
+
+# --- no leftover volumes, and a failed candidate's log (BR-DEPLOY-025) -------
+
+
+def test_every_container_a_swap_removes_takes_its_anonymous_volumes(stack):
+    """The image's `logs` volume is anonymous: a plain `docker rm` leaves one per container,
+    per deploy, on the host's disk. `-v` removes only anonymous volumes."""
+    reconcile.run(_hot_swap_descriptor())
+
+    removals = [command for command in stack.run if command[:2] == ["docker", "rm"]]
+    assert {command[-1] for command in removals} == {
+        "old-frontend",
+        "old-backend",
+        "old-websocket",
+    }
+    assert all("-v" in command for command in removals)
+
+
+def test_removal_never_asks_for_a_named_volume_to_go(stack):
+    """No `docker volume rm`, and no `docker rm` flag other than `-f` and `-v`."""
+    reconcile.run(_hot_swap_descriptor())
+
+    for command in stack.run:
+        assert command[:3] != ["docker", "volume", "rm"]
+        if command[:2] == ["docker", "rm"]:
+            assert set(command[2:-1]) <= {"-f", "-v"}
+
+
+def test_a_failed_candidate_is_removed_with_its_volumes(stack, monkeypatch):
+    stack.ready = False
+    monkeypatch.setattr(reconcile.time, "monotonic", iter(range(0, 10_000, 100)).__next__)
+
+    with pytest.raises(ReconcileError):
+        reconcile.run(_hot_swap_descriptor())
+
+    assert ["docker", "rm", "-f", "-v", "new-backend"] in stack.run
+
+
+def test_a_failed_candidates_log_is_in_the_report_and_read_before_removal(stack, monkeypatch):
+    """BR-DEPLOY-025: removal throws the evidence away, so the log tail is read first."""
+    stack.ready = False
+    stack.logs["new-backend"] = "Traceback (most recent call last):\nImportError: no module"
+    monkeypatch.setattr(reconcile.time, "monotonic", iter(range(0, 10_000, 100)).__next__)
+
+    with pytest.raises(ReconcileError) as failure:
+        reconcile.run(_hot_swap_descriptor())
+
+    message = str(failure.value)
+    assert "ImportError: no module" in message
+    assert "still serving the old code" in message
+    steps = [" ".join(command) for command in stack.run]
+    assert _index(steps, "docker logs --tail 100 new-backend") < _index(
+        steps, "docker rm -f -v new-backend"
+    )
+
+
+def test_the_log_tail_is_requested_at_the_fixed_length(stack, monkeypatch):
+    stack.ready = False
+    monkeypatch.setattr(reconcile.time, "monotonic", iter(range(0, 10_000, 100)).__next__)
+
+    with pytest.raises(ReconcileError):
+        reconcile.run(_hot_swap_descriptor())
+
+    assert ["docker", "logs", "--tail", "100", "new-backend"] in stack.run
+    assert reconcile.CANDIDATE_LOG_LINES == 100
+
+
+def test_an_unreadable_candidate_log_is_named_not_silent(stack, monkeypatch):
+    stack.ready = False
+    monkeypatch.setattr(reconcile.time, "monotonic", iter(range(0, 10_000, 100)).__next__)
+
+    with pytest.raises(ReconcileError, match=r"no log output could be read"):
+        reconcile.run(_hot_swap_descriptor())
+
+
+def test_every_started_candidate_is_logged_not_only_the_one_that_failed():
+    """A candidate started before the failure is removed too, so its log is kept too."""
+    report = reconcile._candidate_logs(["aaaaaaaaaaaa1", "bbbbbbbbbbbb2"])
+    assert "aaaaaaaaaaaa" in report and "bbbbbbbbbbbb" in report
+
+
+def test_the_failure_report_has_no_log_section_when_nothing_started():
+    assert reconcile._candidate_logs([]) == ""
+
+
+def test_a_log_that_cannot_be_read_never_stops_the_removal(stack, monkeypatch):
+    """The read happens before the removal, so a crash in it must not skip the removal."""
+    stack.ready = False
+    monkeypatch.setattr(reconcile.time, "monotonic", iter(range(0, 10_000, 100)).__next__)
+    original = stack.capture
+
+    def broken(command, **kwargs):
+        if command[:2] == ["docker", "logs"]:
+            raise ValueError("cannot decode")
+        return original(command, **kwargs)
+
+    monkeypatch.setattr(reconcile, "_capture", broken)
+
+    with pytest.raises(ReconcileError, match="still serving the old code"):
+        reconcile.run(_hot_swap_descriptor())
+
+    assert ["docker", "rm", "-f", "-v", "new-backend"] in stack.run
+
+
+def test_the_report_does_not_claim_a_removal_that_failed(stack, monkeypatch):
+    stack.ready = False
+    monkeypatch.setattr(reconcile.time, "monotonic", iter(range(0, 10_000, 100)).__next__)
+    original = stack.try_
+
+    def refuse(command, timeout, *, env_overrides=None):
+        result = original(command, timeout, env_overrides=env_overrides)
+        if command[:2] == ["docker", "rm"]:
+            return subprocess.CompletedProcess(command, 1)
+        return result
+
+    monkeypatch.setattr(reconcile, "_try", refuse)
+
+    with pytest.raises(ReconcileError) as failure:
+        reconcile.run(_hot_swap_descriptor())
+
+    assert "could not all be removed" in str(failure.value)
+    assert "new-backend" in str(failure.value)
+    assert "The new containers were removed" not in str(failure.value)
+
+
+def test_a_log_is_tidied_before_it_reaches_the_report():
+    """Colour codes are dropped and one enormous line cannot flood the terminal."""
+    limit = reconcile.CANDIDATE_LOG_LINE_CHARACTERS
+    tidy = reconcile._tidy_log("\x1b[31mred\x1b[0m\n" + "x" * (limit + 50) + "\nplain\n")
+
+    lines = tidy.splitlines()
+    assert lines[0] == "[31mred[0m"
+    assert lines[1].endswith(" [line cut]") and len(lines[1]) == limit + len(" [line cut]")
+    assert lines[2] == "plain"
+    assert "\x1b" not in tidy
+
+
+def test_capture_replaces_bytes_that_are_not_utf8(monkeypatch):
+    """A log with a stray byte must not raise out of the failure path."""
+    seen = {}
+
+    def fake_run(command, **kwargs):
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(command, 0, stdout="ok")
+
+    monkeypatch.setattr(reconcile.subprocess, "run", fake_run)
+
+    assert reconcile._capture(["docker", "logs", "x"], merge_stderr=True) == "ok"
+    assert seen["errors"] == "replace"
+    assert seen["stderr"] == subprocess.STDOUT

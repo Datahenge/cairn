@@ -36,6 +36,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
 import subprocess
 import time
 from collections.abc import Callable, Iterator
@@ -84,6 +85,12 @@ APPS_DIRECTORY = "/home/frappe/frappe-bench/apps"
 #: Seconds an old container gets to finish in-flight work before Docker kills it. Gunicorn's
 #: own graceful timeout is 30 seconds (`ADR-081`).
 STOP_GRACE_SECONDS = 30
+
+#: Lines of a failed candidate's log that go in the failure report (`BR-DEPLOY-025`, `ADR-081`).
+CANDIDATE_LOG_LINES = 100
+
+#: A log line is cut at this many characters, so one enormous line cannot flood the report.
+CANDIDATE_LOG_LINE_CHARACTERS = 500
 
 
 @dataclass(frozen=True)
@@ -430,12 +437,23 @@ def hot_swap(
             url = descriptor.health.url if service == BENCH_SERVICE else None
             _await_container(descriptor, fresh[0], url, service, report=report)
         except ReconcileError as exc:
-            for candidate in started:
-                _try(["docker", "rm", "-f", candidate], PROBE_TIMEOUT_SECONDS)
+            # Read each log before its container goes: removal destroys the only evidence of
+            # why a candidate failed (`BR-DEPLOY-025`, `ADR-081`). The removal runs whatever
+            # the read does, so a log that cannot be read never leaves candidates behind.
+            try:
+                logs = _candidate_logs(started)
+            finally:
+                kept = [c for c in started if not _remove_container(c, force=True)]
+            outcome = (
+                "The new containers were removed"
+                if not kept
+                else f"The new containers could not all be removed (still present: "
+                f"{', '.join(c[:12] for c in kept)}; remove them before the next pass)"
+            )
             raise ReconcileError(
-                f"{exc} The new containers were removed and the old ones never stopped, so "
+                f"{exc} {outcome} and the old ones never stopped, so "
                 f"the site is still serving the old code. The migration has already been "
-                f"applied and is not undone."
+                f"applied and is not undone.{logs}"
             ) from exc
 
     for service in RETIRE_ORDER:
@@ -451,7 +469,7 @@ def hot_swap(
                 STOP_GRACE_SECONDS + PROBE_TIMEOUT_SECONDS,
                 f"stopping the old {service}",
             )
-            _run(["docker", "rm", cid], PROBE_TIMEOUT_SECONDS, f"removing the old {service}")
+            _remove_container(cid, what=f"removing the old {service}")
         # Straight after the old backend goes, not at the end: its address no longer exists,
         # so the new nginx's connections to it hang until the connect timeout rather than
         # failing over. Reloading after the websocket step left a 30 second window of hung
@@ -851,6 +869,63 @@ def _single_flight(*, dry_run: bool) -> Iterator[None]:
         handle.close()
 
 
+def _remove_container(cid: str, *, what: str | None = None, force: bool = False) -> bool:
+    """Remove a container the swap replaced, with its anonymous volumes (`BR-DEPLOY-025`).
+
+    The image declares ``logs`` as a volume, so every container gets an anonymous one. A plain
+    ``docker rm`` leaves it, with the container's log files, on the host's disk for good, and a
+    hot swap replaces every container that runs the image on every deploy. ``-v`` removes only
+    anonymous volumes, never a named volume or a bind mount (`ADR-081`).
+
+    With *what*, a failure raises. Without it the removal is best effort, which is how a failed
+    candidate is cleaned up while another error is already being raised; the return value says
+    whether the container is gone, so the report does not claim more than happened.
+    """
+    command = ["docker", "rm", *(["-f"] if force else []), "-v", cid]
+    if what is not None:
+        _run(command, PROBE_TIMEOUT_SECONDS, what)
+        return True
+    result = _try(command, PROBE_TIMEOUT_SECONDS)
+    return result is not None and result.returncode == 0
+
+
+def _candidate_logs(candidates: list[str]) -> str:
+    """The tail of each started candidate's log, as text to append to a failure report.
+
+    Goes into the failure report on stderr only (`BR-DEPLOY-019`), never the webhook
+    (`BR-DEPLOY-020`): a log can hold a connection string or a site name. A candidate whose log
+    cannot be read is named, so the report says so instead of staying silent. Control characters
+    are dropped and each line is cut, so a log cannot garble or flood the terminal.
+    """
+    parts: list[str] = []
+    for cid in candidates:
+        try:
+            text = _capture(
+                ["docker", "logs", "--tail", str(CANDIDATE_LOG_LINES), cid], merge_stderr=True
+            )
+        except (OSError, ValueError):
+            text = None
+        body = _tidy_log(text) if text and text.strip() else "(no log output could be read)"
+        parts.append(f"--- last {CANDIDATE_LOG_LINES} log lines of {cid[:12]} ---\n{body}")
+    if not parts:
+        return ""
+    return "\n\n" + "\n".join(parts)
+
+
+_CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def _tidy_log(text: str) -> str:
+    """Drop control characters (colour codes, stray bytes) and cut over-long lines."""
+    lines = []
+    for line in text.rstrip().splitlines():
+        line = _CONTROL_CHARACTERS.sub("", line)
+        if len(line) > CANDIDATE_LOG_LINE_CHARACTERS:
+            line = line[:CANDIDATE_LOG_LINE_CHARACTERS] + " [line cut]"
+        lines.append(line)
+    return "\n".join(lines)
+
+
 def _run(
     command: list[str],
     timeout: int,
@@ -886,7 +961,12 @@ def _try(
         return None
 
 
-def _capture(command: list[str], *, env_overrides: dict[str, str] | None = None) -> str | None:
+def _capture(
+    command: list[str],
+    *,
+    env_overrides: dict[str, str] | None = None,
+    merge_stderr: bool = False,
+) -> str | None:
     """Run a short informational command, returning its stdout or None if it failed.
 
     ``env_overrides`` is not optional in practice for any ``docker compose`` invocation
@@ -896,14 +976,19 @@ def _capture(command: list[str], *, env_overrides: dict[str, str] | None = None)
     indistinguishable here from a genuinely stopped stack — which is exactly the failure this
     parameter exists to prevent. Only a plain `docker` call (no compose file, no
     interpolation) may safely omit it.
+
+    ``merge_stderr`` folds stderr into the result, for ``docker logs``, which replays a
+    container's stderr on its own stderr.
     """
     try:
         result = subprocess.run(
             command,
             timeout=PROBE_TIMEOUT_SECONDS,
             check=False,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE,
             text=True,
+            errors="replace",
             env={**os.environ, **(env_overrides or {})},
         )
     except (FileNotFoundError, subprocess.TimeoutExpired):
