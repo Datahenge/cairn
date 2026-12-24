@@ -14,6 +14,20 @@ purpose: Plan E (2026-12-24) for repository housekeeping: the uncommitted versio
 Clear the loose ends that the 2026-12-24 session found, none of which belongs to a specific
 feature. Most need a decision from Brian before action; several are public.
 
+**Do this plan first (Brian, 2026-12-24).** Brian is considering it ahead of Plans A to D
+because CI would give every later change (cherry-picks, reimplementations, `W-051`, PR #6's
+Containerfile change) a baseline that does not depend on a local run.
+
+## Waiting on Brian (asked 2026-12-24, unanswered when this session ended)
+
+1. **Where did the uncommitted `0.4.15` to `0.4.17` bump come from?** Was `0.4.16` or `0.4.17`
+   ever released or tagged?
+2. **Is `version-16` the canonical branch** (with `main` stale since 2026-08-05)? CI's triggers
+   depend on this answer.
+
+Everything below assumes both answers. Pushing a branch and opening a PR are public: ask Brian
+again at the moment of action; do not treat the answers above as permission to push.
+
 ## Items
 
 ### 1. The uncommitted version bump
@@ -44,14 +58,29 @@ is public; ask Brian first. Because every PR in the stack also edits `CHANGELOG.
 
 ### 4. Test health and CI
 
-- `.github/workflows/` holds only `docs.yml`. There is no test, lint or docs-check workflow, and
-  the five PRs have no checks.
+- `.github/workflows/` holds only `docs.yml` (builds the user docs on a push to `version-16`).
+  There is no test, lint or docs-check workflow, and the five PRs show no checks.
+- The project needs Python `>=3.11`; `pyproject.toml` has a `dev` extra (`ruff`, `pytest`,
+  `pytest-cov`) and the repo has a `uv.lock`.
 - PR #6 reports `test_cli_build.py::test_setup_timer_requires_a_manifest_with_an_environment`
-  failing on `version-16`. On the docs branch all 1069 tests passed. Find out whether that
-  test depends on the environment (a timer, systemd, a path) or on the branch.
-- Claude's recommendation (not accepted): add a small workflow running `pytest`, `ruff check
-  src` and `ai/tools/docs_check.py`, because other people run this code and a stack of
-  1,400-line PRs had no checks. The decision is Brian's (rigor should match the blast radius).
+  failing on `version-16`. On the docs branch all 1069 tests passed. The test asserts on
+  `result.stderr` from a Click/Typer test runner, which behaves differently across Click
+  versions. **That is Claude's hypothesis, untested.** A CI run pinned to `uv.lock` would show
+  whether the failure is environmental.
+
+**Claude's recommendation (not accepted):** a small test workflow, in this order:
+
+1. Get Brian's two answers above.
+2. Put the workflow **on its own branch off `version-16`**, not on the docs branch, so it can
+   land first and every later branch inherits it. It would run `ruff check src`, `pytest` and
+   `ai/tools/docs_check.py` on push and pull request, installed from `uv.lock`, on Python 3.11
+   and 3.13. Opening a PR to `version-16` is the first real test of the workflow.
+3. Then push the docs branch and open its PR, so CI checks it too.
+4. Leave branch protection (making checks required) alone for now. It is a repository setting
+   that affects other people, and a separate decision for Brian.
+
+Rationale: a public repo that others run, and a stack of 1,400-line PRs with no checks, justify
+a small workflow. A larger one (coverage gates, release automation) would be out of proportion.
 
 ### 5. Numbering clashes between the PRs
 
@@ -77,5 +106,7 @@ done. Update its bullets as each plan finishes.
 
 ## First step
 
-Ask Brian about items 1 and 2 (the bump and the canonical branch). They are quick to answer and
-every other item depends on them.
+Read Brian's answers to the two questions under "Waiting on Brian" (he intended to answer after
+a `/clear`; if he has not, ask again). Then, before writing the workflow, read
+`.github/workflows/docs.yml` for house style (it uses `actions/checkout@v6` and
+`actions/setup-python@v6`), and check the current action versions are real before copying them.
