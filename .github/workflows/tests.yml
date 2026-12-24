@@ -1,0 +1,72 @@
+name: Tests
+
+on:
+  push:
+    branches: [version-16]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Lint and test (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    env:
+      # Typer forces colored terminal output whenever GITHUB_ACTIONS is set, which puts ANSI
+      # codes inside option names and breaks tests that look for "--push" in captured stderr.
+      # This is Typer's own switch for turning that off.
+      _TYPER_FORCE_DISABLE_TERMINAL: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: ${{ matrix.python-version }}
+      # --locked fails the job if uv.lock does not match pyproject.toml.
+      - run: uv sync --locked --extra dev
+      - run: uv run ruff check src
+      - run: uv run pytest
+
+  docs-check:
+    name: Documentation checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      # Standard library only; no install step.
+      - run: python ai/tools/docs_check.py
+
+  package:
+    name: Build and check the package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.13'
+      - run: uv sync --locked --extra dev
+      - run: uv run python -m build
+      # Validates the metadata and README rendering. Nothing is uploaded anywhere,
+      # and this job holds no credentials.
+      - run: uv run twine check --strict dist/*
+      # A wheel can pass twine and still be broken, for example by missing the
+      # recipe files. Install it into a clean environment and run each entry point.
+      - name: Smoke-test the built wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/smoke"
+          "$RUNNER_TEMP/smoke/bin/pip" install dist/*.whl
+          "$RUNNER_TEMP/smoke/bin/cairn-build" --help
+          "$RUNNER_TEMP/smoke/bin/cairn-adopt" --help
+          "$RUNNER_TEMP/smoke/bin/cairn-registry" --help
+          "$RUNNER_TEMP/smoke/bin/python" -c "import importlib.resources as r; assert r.files('cairn').joinpath('recipe/images/Containerfile').is_file()"
