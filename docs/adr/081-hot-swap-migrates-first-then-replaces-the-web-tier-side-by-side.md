@@ -97,8 +97,55 @@ swap would remove the link under the running frontend for a moment.
 1. ~~**Paired blue/green** to remove the mixed-version window: worth the compose changes, or is
    a few seconds acceptable?~~ **Answered by Brian, 2026-11-20:** a few seconds of mixed
    versions is acceptable; no paired blue/green for now.
-2. **The 30 second stop grace** for the old web containers: a constant, or a descriptor key?
-3. **Removing a failed candidate**: is that consistent with "never roll back", or should the
-   pass leave it running for inspection?
+2. ~~**The 30 second stop grace** for the old web containers: a constant, or a descriptor key?~~
+   **Answered by Brian, 2026-12-24:** a constant for now, no descriptor key. See "Decisions
+   recorded 2026-12-24" below.
+3. ~~**Removing a failed candidate**: is that consistent with "never roll back", or should the
+   pass leave it running for inspection?~~ **Answered by Brian, 2026-12-24:** remove it, and
+   capture its logs first. See below.
+
+`ADR-081` as a whole is still `exploratory`: Brian has answered all three open points but has
+not yet said he accepts the opt-in hot swap itself.
+
+## Decisions recorded 2026-12-24
+
+Claude proposed both answers with the reasoning below; Brian confirmed them.
+
+### The stop grace stays a constant (`STOP_GRACE_SECONDS`, 30)
+
+- **What it is.** `docker stop -t 30` on the old `backend`, so gunicorn can finish in-flight
+  requests before it is killed. The value matches gunicorn's own graceful timeout in the recipe.
+- **Why not a descriptor key.** Every key is documentation, validation and tests to maintain, and
+  nobody has asked for one. A key would also be a second place to say what the compose file
+  already says: the operator owns the compose file (`ADR-074`), and this ADR already tells
+  operators to set `stop_grace_period` on queue services that run long jobs.
+- **The caveat that was weighed.** The grace only helps if it is at least gunicorn's graceful
+  timeout, and an operator who changes gunicorn's timeout in their compose file would leave
+  cairn's constant stale. Accepted for now because the recipe is cairn's own and the default
+  is the common case.
+- **If the need appears.** Prefer reading the service's `stop_grace_period` from the rendered
+  compose file (cairn already reads that file in the preflight) over adding a descriptor key.
+  That would be a new decision.
+- **Per-service graces.** `W-048` item 4 (a 5 second grace for `frontend` and `websocket`) is
+  the same area and is to be ruled on in the same pass as that review. This answer does not
+  accept it.
+
+### A failed candidate is removed, after its logs are captured
+
+- **Consistent with "never roll back".** `BR-DEPLOY-018` forbids moving the image back or undoing
+  the migration. Removing a candidate does neither: the old containers never stopped and the
+  image was never enabled. The failure message already says the migration stays applied.
+- **Why not leave it running for inspection.** During a swap the service name `backend`
+  resolves to both containers, so a half-started candidate could take real traffic. A later
+  pass would also count the leftover as an old container and get its `--scale` arithmetic
+  wrong.
+- **The gap this answer closes.** The code ran `docker rm -f` on every candidate and kept
+  nothing, so the report said why the probe timed out but not why the container failed. Removal
+  threw away the evidence that inspection was meant to provide.
+- **The rule.** Before removing a candidate, `reconcile` captures a bounded tail of that
+  container's log and includes it in the failure report on stderr (`BR-DEPLOY-019`: log only to
+  stdout and stderr). The optional failure webhook (`BR-DEPLOY-020`) may carry the same text.
+  The tail length is an implementation detail, not fixed here. The requirement is recorded in
+  `BR-DEPLOY-025`; implementation is `W-051`.
 
 *(BR-DEPLOY-003, BR-DEPLOY-003a, BR-DEPLOY-016, BR-DEPLOY-018, BR-DEPLOY-025, BR-VEND-001)*

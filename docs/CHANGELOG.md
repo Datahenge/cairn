@@ -9,6 +9,22 @@ code changes live in git history.
 
 ---
 
+## 2026-12-24 (`ADR-081` open points 2 and 3 answered)
+
+Brian confirmed two recommendations Claude made (the reasoning is in `ADR-081`, "Decisions
+recorded 2026-12-24"). `ADR-081` stays `exploratory`: Brian has not yet said he accepts the
+hot swap itself.
+
+- **Point 2, the 30 second stop grace:** stays a constant (`STOP_GRACE_SECONDS`); no descriptor
+  key. If a need appears, prefer reading the compose file's `stop_grace_period`. `W-048` item 4
+  (per-service graces) is to be ruled on in the same pass; not accepted by this answer.
+- **Point 3, a candidate that never answers:** still removed (consistent with "never roll
+  back"), but its logs are captured first and included in the failure report. `BR-DEPLOY-025`
+  gains that clause; implementation is the new **`W-051`** (open, no code yet).
+- `OPEN_DECISIONS.md`, `OPEN_WORK.md` (`W-048` note, `W-051`) and `AGENTS.md` updated.
+
+---
+
 ## 2026-12-24 (ADR renumbering to avoid a collision with open pull requests)
 
 Open pull requests #2 to #5 on `version-16` (a downstream team's branches, none merged) use

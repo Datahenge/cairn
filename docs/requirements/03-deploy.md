@@ -207,7 +207,8 @@ nothing, if a web service publishes a host port or sets `container_name`; take t
 if the new image's app list differs; run the configurator and `bench migrate` in one-off
 containers of the new image; start one new `backend`, `websocket`, `frontend` beside the old
 ones, each answering before the next; stop the old ones; recreate the other image services;
-verify health. A candidate that never answers is removed and the pass halts (`BR-DEPLOY-018`).
+verify health. A candidate that never answers is removed and the pass halts (`BR-DEPLOY-018`);
+first it MUST report its log tail.
 *(ADR-014, ADR-025, ADR-081)*
 
 **`BR-DEPLOY-017`** — cairn MUST verify the stack reaches a **healthy** state (frappe_docker
