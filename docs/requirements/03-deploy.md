@@ -209,7 +209,10 @@ containers of the new image; start one new `backend`, `websocket`, `frontend` be
 ones, each answering before the next; stop the old ones; recreate the other image services;
 verify health. A candidate that never answers is removed and the pass halts (`BR-DEPLOY-018`);
 first it MUST put a bounded tail of that container's log in the failure report on stderr
-(`BR-DEPLOY-019`), so the cause of the failure survives the removal.
+(`BR-DEPLOY-019`), so the cause of the failure survives the removal. Every container the swap
+removes (a failed candidate, a retired web container) MUST be removed together with its
+anonymous volumes, because the image declares a `logs` volume and a plain removal leaves one
+behind per container, per deploy. It MUST NOT remove a named volume or a bind mount.
 *(ADR-014, ADR-025, ADR-081)*
 
 **`BR-DEPLOY-017`** — cairn MUST verify the stack reaches a **healthy** state (frappe_docker
