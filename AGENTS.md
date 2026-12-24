@@ -17,11 +17,11 @@ incomplete and has no code changes yet.** Remove this section only when Brian sa
   `external`), five open points.
 - **`ADR-081`** (hot swap): Brian answered open point 1 (no blue/green for now); points 2 and 3
   remain.
-- **`W-045`**: review of a downstream fork's hot-swap follow-ons. The review found seven
+- **`W-048`**: review of a downstream fork's hot-swap follow-ons. The review found seven
   changes, not the five the row lists, plus defects (asset retention measured from build time;
   the schema fingerprint misses Python run by `after_migrate` hooks; nginx pinning by `sed`
   should move into the template). Brian has not yet agreed the review; correct the row once he
-  does. `W-046` and `W-047` follow from `ADR-085`.
+  does. `W-049` and `W-050` follow from `ADR-085`.
 
 ## Two Paths
 

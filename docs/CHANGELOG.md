@@ -20,8 +20,12 @@ Brian chose to move this branch's two ADRs rather than ask the PR author to renu
   frontend) is now **`ADR-086`**. Files renamed with `git mv`; every reference updated in
   `AGENTS.md`, this file, `04h-lessons-frappe-asset-caching.md`, `docs/adr/README.md`,
   `OPEN_DECISIONS.md` and `OPEN_WORK.md`. The 2026-11-20 entry below was rewritten to the new numbers.
-- Not done: the same pull requests also use `W-043` to `W-047`, which overlap this branch's
-  `W-045` to `W-047`. Left as is until Brian says otherwise.
+- Work items moved the same way (Brian's request): the same pull requests add `W-045` (#2 and
+  #6), `W-046` (#3) and `W-047` (#4), which collided with this branch's `W-045` to `W-047`.
+  Ours are now **`W-048`** (hot-swap follow-ons review), **`W-049`** (incremental build) and
+  **`W-050`** (CDN verification); references updated in `AGENTS.md`, `OPEN_WORK.md`,
+  `ADR-085` and the 2026-11-20 entry below. Not fixable here: #2 and #6 both claim `W-045`
+  between themselves.
 
 ---
 
@@ -36,9 +40,9 @@ so a CDN or browser picks its own lifetime (4 hours behind Cloudflare). Nothing 
   `04-lessons-learned.md`.
 - **`ADR-085`** (new, `exploratory`, `needs_user`): the frontend sends `immutable` for hashed
   bundles and `no-cache` for other `/assets` files. Queued in `docs/open/OPEN_DECISIONS.md`.
-- **`W-045`** (blocked on `ADR-081`): five hot-swap follow-ons seen in a downstream fork of
-  `reconcile.py`. **`W-046`** (deferred): incremental build that runs `bench build`.
-  **`W-047`** (blocked on `ADR-085`): verify CDN behaviour, then document it.
+- **`W-048`** (blocked on `ADR-081`): five hot-swap follow-ons seen in a downstream fork of
+  `reconcile.py`. **`W-049`** (deferred): incremental build that runs `bench build`.
+  **`W-050`** (blocked on `ADR-085`): verify CDN behaviour, then document it.
 - **`ADR-081`, first open point answered (Brian):** a few seconds of mixed versions during a hot
   swap is acceptable; no paired blue/green for now. The ADR stays `exploratory`; two points remain.
 - **`ADR-086`** (new, `exploratory`, `needs_user`): how traffic reaches the frontend, `none`,

@@ -88,4 +88,4 @@ the entrypoint default with no compose edit.
 1. Accept the policy, and should the default be the new policy (recommended) or today's behaviour?
 2. Name and values of the opt-out variable, or no opt-out at all.
 3. Whether cairn's user docs should state what a CDN in front must do, once the Cloudflare
-   behaviour above has been verified (`W-047`).
+   behaviour above has been verified (`W-050`).
