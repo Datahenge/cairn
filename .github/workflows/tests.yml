@@ -17,6 +17,11 @@ jobs:
   test:
     name: Lint and test (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    env:
+      # Typer forces colored terminal output whenever GITHUB_ACTIONS is set, which puts ANSI
+      # codes inside option names and breaks tests that look for "--push" in captured stderr.
+      # This is Typer's own switch for turning that off.
+      _TYPER_FORCE_DISABLE_TERMINAL: '1'
     strategy:
       fail-fast: false
       matrix:
