@@ -11,6 +11,7 @@ it may raise into one: a probe that cannot run, or a value that cannot be read, 
 
 from __future__ import annotations
 
+import http.client
 import json
 import threading
 import time
@@ -89,7 +90,7 @@ def _probe_once(url: str) -> bool:
     try:
         with urllib.request.urlopen(request, timeout=PROBE_REQUEST_TIMEOUT_SECONDS) as answer:
             return 200 <= answer.status < 400
-    except (urllib.error.URLError, OSError, ValueError):
+    except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException):
         return False
 
 
@@ -117,12 +118,19 @@ class Probe:
         return summarize(list(self.samples))
 
     def _loop(self) -> None:
-        while not self._stop.is_set():
+        # One sample is always taken, even if the pass ended before this thread first ran, and
+        # a request that raises counts as a failed sample: a probe that dies mid-deploy would
+        # report fewer failures than users saw (`BR-DEPLOY-026`).
+        while True:
             started = time.perf_counter()
-            ok = _probe_once(self.url)
+            try:
+                ok = _probe_once(self.url)
+            except Exception:
+                ok = False
             seconds = time.perf_counter() - started
             self.samples.append(Sample(started=started, ok=ok, seconds=seconds))
-            self._stop.wait(max(0.0, self.interval - seconds))
+            if self._stop.wait(max(0.0, self.interval - seconds)):
+                return
 
 
 @dataclass
