@@ -9,6 +9,18 @@ code changes live in git history.
 
 ---
 
+## 2026-12-24 (`docs/scratch/` exempt from the word limit and link checks)
+
+Methodology change at Brian's request. `ai/tools/docs_check.py` now skips `docs/scratch/` for
+`DOC001`, `DOC002` and `DOC005`; `tests/test_docs_check.py` covers it and
+`docs/technical/01-documentation-conventions.md` says so. Reason: the 2200-word default applied
+to working notes, and fitting the `W-048` review under it cost detail. This also stops the
+long-standing broken-link errors in `docs/scratch/workflow.md`. Not changed: the status header,
+the promote-or-delete rule, or the foundation project's `tools/docs_check.py`, which is a
+separately derived tool.
+
+---
+
 ## 2026-12-24 (`W-051` details settled)
 
 Brian set the `W-051` log tail at the last 100 lines (Claude had suggested 50) and agreed the
