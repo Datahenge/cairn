@@ -201,13 +201,15 @@ recreated **in place** (`compose up`) unless the descriptor opts into hot swap
 (`BR-DEPLOY-025`). `bench migrate` runs after **every** image enable, including rollback.
 *(ADR-014)*
 
-**`BR-DEPLOY-025`** *(opt-in hot swap; proposed 2026-11-17, awaiting Brian, `ADR-081`)* — With
+**`BR-DEPLOY-025`** *(opt-in hot swap; proposed 2026-11-17, accepted 2026-12-24, `ADR-081`)* — With
 `[deploy] strategy = "hot-swap"` and a stack already up, `reconcile` MUST: pull; refuse, changing
 nothing, if a web service publishes a host port or sets `container_name`; take the recreate path
 if the new image's app list differs; run the configurator and `bench migrate` in one-off
 containers of the new image; start one new `backend`, `websocket`, `frontend` beside the old
 ones, each answering before the next; stop the old ones; recreate the other image services;
-verify health. A candidate that never answers is removed and the pass halts (`BR-DEPLOY-018`).
+verify health. A candidate that never answers is removed and the pass halts (`BR-DEPLOY-018`);
+first it MUST put a bounded tail of that container's log in the failure report on stderr
+(`BR-DEPLOY-019`), so the cause of the failure survives the removal.
 *(ADR-014, ADR-025, ADR-081)*
 
 **`BR-DEPLOY-017`** — cairn MUST verify the stack reaches a **healthy** state (frappe_docker

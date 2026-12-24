@@ -6,6 +6,24 @@ This project follows **Scribe Coding** — Document-Driven AI Development:
 Documentation is a living contract that **precedes and governs** code. These are the
 ground rules for how the human and the AI collaborate here. They bind the AI.
 
+## Working layer: a separate private repository (`internal/`)
+
+`internal/` is a separate, private repository, checked out inside this one and gitignored here.
+It holds the status, the working plans and the scratch notes. Commit to it with
+`git -C internal`, never from this repository. Its own rules are in `internal/README.md`.
+
+- **Before anything else in a new session, read `internal/status.md` if it exists, and remind
+  Brian of the unfinished work it lists.** If `internal/` is absent, say so and carry on. Do not
+  invent status, and do not copy status into this repository.
+- **Placement test:** would a user or contributor need this to understand cairn? If yes, it is
+  public. Working material, and anything specific to a client, a host or a third party, goes in
+  `internal/`.
+- **Nothing public may depend on `internal/`.** No file in this repository links to a file
+  there, and the requirements, decisions and user docs stay complete without it.
+- **Never write client names, server details or deployment layout into a public file.** Before
+  any push, scan the unpushed commits for them. Rewrite local unpushed history if needed: a
+  later fix commit still publishes the old text.
+
 ## Two Paths
 
 Decide which path the task is on before doing anything else.
@@ -116,10 +134,10 @@ traceability.
 | `docs/archive/` | Fully-retired ADRs/decisions, with a forwarding stub left at the original path | — |
 | `docs/discussions/discussion-log.md` | Narrative design record | — |
 | `docs/open/OPEN_QUESTIONS.md`, `docs/open/OPEN_DECISIONS.md`, `docs/open/OPEN_WORK.md` | Live queues: unresolved questions, pending/deferred decisions, outstanding work | — |
-| `docs/scratch/` | Temporary working notes; promote or delete | — |
+| `internal/` | Separate private repository: `status.md`, working plans, scratch notes (gitignored here) | — |
 | `docs/CHANGELOG.md` | Living-documentation revisions (requirements + decisions + discussion) | — |
 | `CHANGELOG.md` (root) | Software release history | — |
-| `docs/plans/` | Narrative implementation plans, downstream of requirements | — |
+| `docs/plans/` | Narrative design plans that explain the product, downstream of requirements; working plans live in `internal/plans/` | — |
 | `userdocs/` | Published end-user documentation (mkdocs-material → GitHub Pages, `ADR-045`) — the only tree a user ever sees; **Path 1** | — |
 | `src/cairn/recipe/` | Owned Docker build recipe (Containerfile + compose YAML), authored and maintained directly by cairn — no vendoring, no pin, freely edited (`ADR-059`) | — |
 
@@ -147,8 +165,8 @@ traceability.
 ## Documentation Hygiene
 
 Follow `docs/technical/01-documentation-conventions.md` for status headers and sprawl control
-before creating a new Markdown document. Use `docs/scratch/` for notes that aren't yet worth
-keeping. Run `ai/tools/docs_check.py` before considering a documentation change complete.
+before creating a new Markdown document. Use `internal/scratch/` (private) for notes that aren't yet
+worth keeping. Run `ai/tools/docs_check.py` before considering a documentation change complete.
 Before minting a new `docs/adr/` or `docs/decisions/` file, check that same document's "When A
 Decision Earns A Decision/ADR File" section — process/tooling/scaffolding changes get a
 `docs/CHANGELOG.md` entry instead, never a new ID.

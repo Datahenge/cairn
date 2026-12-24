@@ -35,7 +35,10 @@ docs/plans/next-steps.md = 2200
 # lesson the 06-cli.md split recorded below — measure the sections, do not guess which one
 # grew. The spine is ~1419 words and 02a ~1011; neither needs an entry.
 
-docs/requirements/03-deploy.md = 2900
+docs/requirements/03-deploy.md = 3625
+# ^ raised 2900 -> 3625 (+25%) on 2026-12-24 at Brian's request, after the log-capture clause
+# for BR-DEPLOY-025 (ADR-081) put the file 38 words over. Brian chose the bump, not a split.
+# The earlier note below still stands: this file has now hit its ceiling repeatedly.
 # ^ bumped 2026-08-06 -> 2900 on 2026-08-18 to admit BR-DEPLOY-024 (the maintenance hold,
 # ADR-073). Unlike the grandfathered entries above, this is growth from NEW content, not
 # pre-migration size. Flagged for Brian: this doc and 06-cli.md both hit their ceilings in
@@ -106,5 +109,11 @@ docs/archive/CHANGELOG-2026-09-02-to-2026-09-28.md = 2000
 # ^ archived-for-size, not sprawl — frozen content, headroom is just slack, not an
 # invitation to keep adding to it.
 docs/archive/CHANGELOG-2026-09-29.md = 1500
+# ^ archived-for-size, not sprawl — frozen content, headroom is just slack, not an
+# invitation to keep adding to it.
+docs/archive/CHANGELOG-2026-09-29-2.md = 1700
+# ^ archived-for-size, not sprawl — frozen content, headroom is just slack, not an
+# invitation to keep adding to it.
+docs/archive/CHANGELOG-2026-09-29-3.md = 1500
 # ^ archived-for-size, not sprawl — frozen content, headroom is just slack, not an
 # invitation to keep adding to it.

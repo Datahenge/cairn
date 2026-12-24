@@ -94,6 +94,14 @@ def test_a_missing_file_reports_the_broken_link_and_not_a_missing_anchor(tmp_pat
     assert codes(tmp_path) == ["DOC001"]
 
 
+def test_internal_private_checkout_is_not_checked(tmp_path):
+    """`internal/` is a separate private repository, gitignored here: its files are not this
+    repository's documents, so no check applies to them."""
+    text = "# Notes\n\nSee [gone](missing.md).\n\n" + "word " * (dc.DEFAULT_MAX_WORDS + 50)
+    write(tmp_path, "internal/plans/p.md", text)
+    assert codes(tmp_path) == []
+
+
 def test_the_real_tree_has_no_unresolved_fragments():
     """44 fragment links across docs/ and userdocs/ at the time this was written. This is the
     assertion that keeps a hand-written anchor from landing unnoticed."""

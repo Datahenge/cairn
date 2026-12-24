@@ -40,6 +40,25 @@ each ERPNext major anyway, and in the interim it makes two branches claim to be 
 version-named branch already carries that information in its name; a `main` alongside it adds
 a second answer to the question "which line am I on?" without adding a fact.
 
+## Evidence added 2026-12-24: why a floating `main` would break users
+
+Raised by Brian while reviewing a draft that would have replaced this decision with a `main`
+that follows the current major (the draft was rejected and deleted). His scenario:
+
+> Other users on the Internet use cairn, pulling `main`, because that's the main branch. In a few
+> months Frappe and ERPNext v17 are released. I create `version-16`, and `main` begins doing v17
+> things. Those users are still pinned to `main`. Suddenly I break their cairns: they are still
+> running v16 instances, but `main` has become a v17 tool.
+
+This is the decisive argument for this ADR. **A branch name is a contract with everyone who
+follows it.** A `main` that is repointed at each ERPNext major changes what the name means under
+people who never chose to move; the break is silent, and it lands on a production deploy tool.
+Under this decision the name never changes meaning: someone on `version-16` stays on v16 when
+`version-17` appears, and moving is an explicit choice. The recipe is also tightly coupled to
+Frappe's shape (Python and Node pins, the Redis config keys, the socket.io path, `bench`
+behaviour), so a new major can force changes that no conditional in one branch would make safe.
+Naming each branch for its major is what keeps the promise.
+
 ## Consequences
 
 - `.github/workflows/docs.yml` triggers on `version-16` instead of `main`. **Ordering matters:**

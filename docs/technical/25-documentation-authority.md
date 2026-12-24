@@ -27,7 +27,7 @@ thin audience-specific summary.
 | Decisions | [../decisions/](../decisions/) | Lighter-weight dated decisions |
 | Discussions | [discussions/](../discussions/) | Informal write-ups; not authoritative, not required reading |
 | Open | [../open/](../open/) | Live queues/trackers: open questions, decisions, work |
-| Scratch | [../scratch/](../scratch/) | Temporary notes; promote or delete, never authoritative |
+| Scratch | `internal/scratch/` (separate private repository; not linked) | Temporary notes; promote or delete, never authoritative |
 | Archive | [archive/](../archive/) | Historical only |
 | Plans | [../plans/](../plans/) | Narrative implementation plans, downstream of requirements (cairn-specific; see Deviations) |
 | Published site | [../../userdocs/](../../userdocs/) | End-user/operator docs, published via mkdocs-material (`ADR-045`) — the only tree a user ever sees |
