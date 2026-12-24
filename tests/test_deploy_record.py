@@ -151,3 +151,43 @@ def test_the_probe_samples_until_stopped(monkeypatch):
 
 def test_a_refused_connection_is_a_failed_probe_not_an_error():
     assert deploy_record._probe_once("http://127.0.0.1:9/") is False
+
+
+def test_a_probe_request_that_raises_counts_as_a_failure_and_the_probe_goes_on(monkeypatch):
+    """A cut-off response must not end the probe, or the record would understate the outage."""
+    calls = iter([RuntimeError("cut off"), True, True])
+
+    def flaky(url):
+        outcome = next(calls, True)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(deploy_record, "_probe_once", flaky)
+    probe = deploy_record.Probe("https://erp.example.com", 100).start()
+    deadline = time.monotonic() + 5
+    while len(probe.samples) < 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    summary = probe.stop()
+
+    assert summary["requests"] >= 3
+    assert summary["failed"] >= 1
+
+
+def test_a_probe_stopped_at_once_still_takes_one_sample(monkeypatch):
+    """A pass that fails fast must not report zero requests because the thread never ran."""
+    monkeypatch.setattr(deploy_record, "_probe_once", lambda url: True)
+    probe = deploy_record.Probe("https://erp.example.com", 100).start()
+
+    assert probe.stop()["requests"] >= 1
+
+
+def test_an_incomplete_http_response_is_a_failed_request(monkeypatch):
+    import http.client
+
+    def cut_off(*args, **kwargs):
+        raise http.client.IncompleteRead(b"")
+
+    monkeypatch.setattr(deploy_record.urllib.request, "urlopen", cut_off)
+
+    assert deploy_record._probe_once("https://erp.example.com") is False
