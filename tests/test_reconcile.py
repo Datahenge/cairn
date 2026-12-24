@@ -920,3 +920,174 @@ def test_capture_replaces_bytes_that_are_not_utf8(monkeypatch):
     assert reconcile._capture(["docker", "logs", "x"], merge_stderr=True) == "ok"
     assert seen["errors"] == "replace"
     assert seen["stderr"] == subprocess.STDOUT
+
+
+# --- the deploy record (BR-DEPLOY-026) --------------------------------------
+
+
+def _record_of(lines):
+    assert len(lines) == 1, lines
+    marker, _, payload = lines[0].partition(" {")
+    assert marker == "deploy record"
+    return json.loads("{" + payload)
+
+
+def _with_touched_tables(stack, monkeypatch, tables):
+    """Make the fake stack answer the read of Frappe's touched_tables.json."""
+    original = stack.capture
+
+    def capture(command, **kwargs):
+        if "touched_tables.json" in " ".join(command):
+            stack.run.append(command)
+            return json.dumps(tables)
+        return original(command, **kwargs)
+
+    monkeypatch.setattr(reconcile, "_capture", capture)
+
+
+def test_a_hot_swap_records_its_path_migrate_and_tables(stack, monkeypatch):
+    """BR-DEPLOY-026: one line, naming the path, the migrate and what it wrote."""
+    _with_touched_tables(stack, monkeypatch, ["tabItem", "tabBOM"])
+    lines: list[str] = []
+
+    reconcile.run(_hot_swap_descriptor(), on_record=lines.append)
+
+    record = _record_of(lines)
+    assert record["outcome"] == "ok"
+    assert record["path"] == "hot-swap"
+    assert record["from"] == OTHER and record["to"] == DESIRED
+    assert record["migrate"]["ran"] is True
+    assert record["migrate"]["tables"] == ["tabBOM", "tabItem"]
+    assert record["migrate"]["tables_written"] == 2
+    assert {"pull", "configurator", "migrate", "web", "retire", "workers", "health"} <= set(
+        record["steps"]
+    )
+    assert "probe" not in record
+
+
+def test_a_recreate_pass_records_its_path_and_steps(converging, commands, monkeypatch):
+    monkeypatch.setattr(reconcile, "_capture", lambda command, **kwargs: None)
+    lines: list[str] = []
+
+    reconcile.run(_descriptor(), on_record=lines.append)
+
+    record = _record_of(lines)
+    assert record["path"] == "recreate"
+    assert "path_note" not in record
+    assert {"pull", "start", "migrate", "health"} <= set(record["steps"])
+    assert record["migrate"]["ran"] is True
+
+
+def test_a_hot_swap_that_falls_back_records_why(stack):
+    stack.new_apps = "frappe\nerpnext\nhrms\n"
+    lines: list[str] = []
+
+    reconcile.run(_hot_swap_descriptor(), on_record=lines.append)
+
+    record = _record_of(lines)
+    assert record["path"] == "recreate"
+    assert "app list changed" in record["path_note"]
+
+
+def test_a_missing_touched_tables_file_is_left_out_not_an_error(stack):
+    """The fake stack answers nothing for the file: the record just has no table list."""
+    lines: list[str] = []
+
+    reconcile.run(_hot_swap_descriptor(), on_record=lines.append)
+
+    migrate = _record_of(lines)["migrate"]
+    assert migrate["ran"] is True
+    assert "tables" not in migrate
+
+
+def test_a_failed_pass_still_prints_its_record(stack, monkeypatch):
+    """BR-DEPLOY-018 halts the pass; BR-DEPLOY-026 still reports what it saw."""
+    stack.ready = False
+    stack.logs["new-backend"] = "Traceback\nSECRET-LOOKING-LOG-LINE"
+    monkeypatch.setattr(reconcile.time, "monotonic", iter(range(0, 10_000, 100)).__next__)
+    lines: list[str] = []
+
+    with pytest.raises(ReconcileError):
+        reconcile.run(_hot_swap_descriptor(), on_record=lines.append)
+
+    record = _record_of(lines)
+    assert record["outcome"] == "failed"
+    assert "still serving the old code" in record["error"]
+    assert "\n" not in record["error"]
+
+
+def test_a_failed_candidates_log_never_enters_the_record(stack, monkeypatch):
+    """BR-DEPLOY-026: the error is the first line only, so the log tail stays on stderr."""
+    stack.ready = False
+    stack.logs["new-backend"] = "Traceback\nSECRET-LOOKING-LOG-LINE"
+    monkeypatch.setattr(reconcile.time, "monotonic", iter(range(0, 10_000, 100)).__next__)
+    lines: list[str] = []
+
+    with pytest.raises(ReconcileError) as failure:
+        reconcile.run(_hot_swap_descriptor(), on_record=lines.append)
+
+    assert "SECRET-LOOKING-LOG-LINE" in str(failure.value)
+    assert "SECRET-LOOKING-LOG-LINE" not in lines[0]
+
+
+def test_a_converged_pass_prints_no_record(monkeypatch, commands):
+    monkeypatch.setattr(registry, "digest_of", lambda ref: DESIRED)
+    monkeypatch.setattr(reconcile, "running_digest", lambda desc: DESIRED)
+    monkeypatch.setattr(reconcile, "stack_is_up", lambda desc: True)
+    monkeypatch.setattr(reconcile, "_single_flight", _no_lock)
+    lines: list[str] = []
+
+    reconcile.run(_descriptor(), on_record=lines.append)
+
+    assert lines == []
+
+
+def test_a_dry_run_prints_no_record(converging, commands):
+    lines: list[str] = []
+
+    reconcile.run(_descriptor(), dry_run=True, on_record=lines.append)
+
+    assert lines == []
+
+
+def test_the_probe_summary_joins_the_record(stack, monkeypatch):
+    """BR-DEPLOY-026: with a probe URL, the record says what that URL answered."""
+    from cairn import deploy_record
+
+    monkeypatch.setattr(deploy_record, "_probe_once", lambda url: True)
+    lines: list[str] = []
+
+    reconcile.run(
+        _hot_swap_descriptor(
+            record=descriptor.DeployRecord(
+                probe_url="https://erp.example.com/api/method/ping", probe_interval_ms=100
+            )
+        ),
+        on_record=lines.append,
+    )
+
+    probe = _record_of(lines)["probe"]
+    assert probe["requests"] >= 1
+    assert probe["failed"] == 0
+
+
+def test_a_record_that_cannot_print_never_fails_the_pass(stack):
+    """BR-DEPLOY-026: observation only."""
+
+    def broken(line):
+        raise OSError("stdout closed")
+
+    outcome = reconcile.run(_hot_swap_descriptor(), on_record=broken)
+
+    assert outcome.converged is True
+
+
+def test_no_printer_means_no_probe(stack, monkeypatch):
+    """`start` and `restart` pass no printer: they must not load the site for a record
+    nobody receives."""
+    started = []
+    monkeypatch.setattr(reconcile, "_start_probe", lambda desc, report: started.append(1))
+
+    reconcile.run(_hot_swap_descriptor())
+
+    assert started == []

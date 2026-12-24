@@ -36,8 +36,8 @@ or failed. One JSON object on one line, so `journalctl -u cairn-reconcile.servic
 - `migrate`: whether `bench migrate` ran and how long it took. When it ran, the tables Frappe
   wrote during it, read from the `touched_tables.json` Frappe leaves in the site folder. cairn
   reads that one file with `exec backend cat`; it runs no SQL (`ADR-022`).
-- `steps`: seconds per step (pull, configurator, migrate, start, web, retire, workers, finish,
-  health; only the steps the path took).
+- `steps`: seconds per step (pull, configurator, migrate, start, web, retire, workers, health;
+  only the steps the path took).
 - `probe`, when configured (below).
 
 **An optional probe that sees what users see.** A new optional `[record]` table takes
@@ -70,6 +70,9 @@ history kept by cairn (`ADR-026`).
   send it anywhere.
 - **No record for a converged, held or dry-run pass.** Those change nothing, and a record
   every 15 seconds would bury the ones that matter.
+- **No record from `start` or `restart`** *(Claude's note, not decided by Brian)*. Both converge
+  through the same code, but only the `reconcile` command prints a record, and a pass with no
+  printer also starts no probe. Whether they should print one is an open decision.
 - **The probe measures one URL.** A cheap endpoint such as Frappe's `/api/method/ping` shows
   whether the site answers at all, not how a heavy page behaved.
 - **`migrate.ran` is true on every pass today**, because `BR-DEPLOY-016` migrates after every

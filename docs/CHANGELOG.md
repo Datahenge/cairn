@@ -24,6 +24,14 @@ exists. `ADR-082` adds the third point below.
 - **Claude's addition, awaiting Brian's confirmation:** `BR-DEPLOY-026` says a failure's log text
   MUST NOT enter the record, so the `W-051` log tail cannot reach it. The code already takes only
   the first line of the error.
+- `userdocs/reference/target-descriptor.md` gains a `[record]` section, Jack's text. **Claude's
+  addition, awaiting Brian's confirmation:** it is narrowed to say that only `reconcile` prints a
+  record, because `start` and `restart` converge without one. Whether they should is a new open
+  decision in `OPEN_DECISIONS.md`.
+- Two fixes to `deploy_record.py`, found in review and committed separately from Jack's file: a
+  probe request that raises (a cut-off response during a proxy reload) now counts as a failed
+  sample instead of ending the probe thread, and the probe always takes one sample. A pass
+  with no printer starts no probe.
 - `W-045` records the live check. Not run on a real target.
 
 ---

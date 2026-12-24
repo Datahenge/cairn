@@ -44,7 +44,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import hold, registry
+from . import deploy_record, hold, registry
 from .descriptor import Descriptor
 from .errors import ReconcileError, RegistryError
 from .tagging import ADOPT_OWNED_TAG
@@ -159,6 +159,7 @@ def run(
     *,
     dry_run: bool = False,
     report: Callable[[str], None] = lambda message: None,
+    on_record: Callable[[str], None] | None = None,
 ) -> Outcome:
     """Converge the host, or report why it did not (`BR-CLI-008`).
 
@@ -181,7 +182,7 @@ def run(
         )
 
     with _single_flight(dry_run=dry_run):
-        return run_locked(descriptor, dry_run=dry_run, report=report)
+        return run_locked(descriptor, dry_run=dry_run, report=report, on_record=on_record)
 
 
 def run_locked(
@@ -189,11 +190,16 @@ def run_locked(
     *,
     dry_run: bool = False,
     report: Callable[[str], None] = lambda message: None,
+    on_record: Callable[[str], None] | None = None,
 ) -> Outcome:
     """A reconcile pass, assuming the caller already holds the lock (`BR-CLI-029`).
 
     Split out of :func:`run` so a lifecycle verb can take the lock once and perform several
     steps under it. Never acquires the lock itself; calling it unlocked is a caller error.
+
+    A pass that converges hands one deploy record line to *on_record* as its last act, whether
+    it succeeded or failed (`BR-DEPLOY-026`). A converged or dry-run pass hands none, and a
+    caller that passes no *on_record* gets no record and no probe.
     """
     state = inspect(descriptor, report=report)
 
@@ -214,7 +220,22 @@ def run_locked(
             detail=_would_do(state, hot_swap=_will_hot_swap(descriptor, state)),
         )
 
-    converge(descriptor, state, report=report)
+    record = deploy_record.Record(
+        environment=descriptor.environment,
+        replaced=state.running_digest,
+        enabled=state.desired_digest,
+    )
+    # No printer, no probe: a pass whose record nobody receives should not load the site.
+    probe = _start_probe(descriptor, report=report) if on_record is not None else None
+    try:
+        converge(descriptor, state, report=report, record=record)
+    except BaseException as exc:
+        record.failed(exc)
+        raise
+    finally:
+        if probe is not None:
+            record.probe = _stop_probe(probe, report=report)
+        _emit(record, on_record, report=report)
     mark_owned(descriptor)
     return Outcome(
         converged=True,
@@ -251,6 +272,7 @@ def converge(
     state: State,
     *,
     report: Callable[[str], None] = lambda message: None,
+    record: deploy_record.Record | None = None,
 ) -> None:
     """Pull, recreate the stack in place, migrate, and verify health (`BR-DEPLOY-003`).
 
@@ -263,35 +285,51 @@ def converge(
     site creation already is (`BR-DEPLOY-007`).
     """
     reference = descriptor.reference
+    record = record if record is not None else deploy_record.Record()
 
     report(f"Pulling {reference}")
-    _run(["docker", "pull", reference], PULL_TIMEOUT_SECONDS, "pulling the image")
+    with record.step("pull"):
+        _run(["docker", "pull", reference], PULL_TIMEOUT_SECONDS, "pulling the image")
 
     if _will_hot_swap(descriptor, state):
         plan = plan_hot_swap(descriptor, report=report)
         if plan is not None:
-            hot_swap(descriptor, plan, report=report)
+            record.path = "hot-swap"
+            hot_swap(descriptor, plan, report=report, record=record)
             report("Verifying health")
-            await_health(descriptor, report=report)
+            with record.step("health"):
+                await_health(descriptor, report=report)
             return
+        record.path_note = "the app list changed or could not be read"
+    elif descriptor.deploy.hot_swap:
+        record.path_note = "first deploy" if state.is_first_deploy else "the stack was not running"
+    record.path = "recreate"
 
     report("Starting the stack")
-    compose_run(
-        descriptor, ["up", "-d", "--remove-orphans"], COMPOSE_TIMEOUT_SECONDS, "starting the stack"
-    )
+    with record.step("start"):
+        compose_run(
+            descriptor,
+            ["up", "-d", "--remove-orphans"],
+            COMPOSE_TIMEOUT_SECONDS,
+            "starting the stack",
+        )
 
     # After every image enable, rollback included (BR-DEPLOY-016). Frappe owns the schema;
     # cairn only asks for the migration it already documents as the sole DB touch.
     report(f"Migrating {descriptor.site}")
-    compose_run(
-        descriptor,
-        ["exec", "-T", BENCH_SERVICE, "bench", "--site", descriptor.site, "migrate"],
-        MIGRATE_TIMEOUT_SECONDS,
-        "running bench migrate",
-    )
+    record.migrated = True
+    with record.step("migrate"):
+        compose_run(
+            descriptor,
+            ["exec", "-T", BENCH_SERVICE, "bench", "--site", descriptor.site, "migrate"],
+            MIGRATE_TIMEOUT_SECONDS,
+            "running bench migrate",
+        )
+    record.tables = touched_tables(descriptor)
 
     report("Verifying health")
-    await_health(descriptor, report=report)
+    with record.step("health"):
+        await_health(descriptor, report=report)
 
 
 def _will_hot_swap(descriptor: Descriptor, state: State) -> bool:
@@ -369,6 +407,7 @@ def hot_swap(
     plan: SwapPlan,
     *,
     report: Callable[[str], None] = lambda message: None,
+    record: deploy_record.Record | None = None,
 ) -> None:
     """Migrate from the new image, then replace the web tier side by side (`BR-DEPLOY-025`).
 
@@ -391,105 +430,171 @@ def hot_swap(
     migration is not undone.
     """
     site = descriptor.site
+    record = record if record is not None else deploy_record.Record()
 
     report("Running the configurator from the new image")
-    compose_run(
-        descriptor,
-        ["run", "--rm", "--no-deps", "-T", CONFIGURATOR_SERVICE],
-        COMPOSE_TIMEOUT_SECONDS,
-        "running the configurator",
-    )
-
-    report(f"Migrating {site} from the new image while the running stack keeps serving")
-    compose_run(
-        descriptor,
-        ["run", "--rm", "--no-deps", "-T", BENCH_SERVICE, "bench", "--site", site, "migrate"],
-        MIGRATE_TIMEOUT_SECONDS,
-        "running bench migrate",
-    )
-
-    old: dict[str, list[str]] = {}
-    started: list[str] = []
-    for service in plan.web:
-        old[service] = container_ids(descriptor, service)
-        report(f"Starting a new {service} beside the running one")
-        try:
-            compose_run(
-                descriptor,
-                [
-                    "up",
-                    "-d",
-                    "--no-deps",
-                    "--no-recreate",
-                    "--scale",
-                    f"{service}={len(old[service]) + 1}",
-                    service,
-                ],
-                COMPOSE_TIMEOUT_SECONDS,
-                f"starting a new {service}",
-            )
-            fresh = [cid for cid in container_ids(descriptor, service) if cid not in old[service]]
-            started += fresh
-            if len(fresh) != 1:
-                raise ReconcileError(
-                    f"Expected one new {service} container and found {len(fresh)}."
-                )
-            url = descriptor.health.url if service == BENCH_SERVICE else None
-            _await_container(descriptor, fresh[0], url, service, report=report)
-        except ReconcileError as exc:
-            # Read each log before its container goes: removal destroys the only evidence of
-            # why a candidate failed (`BR-DEPLOY-025`, `ADR-081`). The removal runs whatever
-            # the read does, so a log that cannot be read never leaves candidates behind.
-            try:
-                logs = _candidate_logs(started)
-            finally:
-                kept = [c for c in started if not _remove_container(c, force=True)]
-            outcome = (
-                "The new containers were removed"
-                if not kept
-                else f"The new containers could not all be removed (still present: "
-                f"{', '.join(c[:12] for c in kept)}; remove them before the next pass)"
-            )
-            raise ReconcileError(
-                f"{exc} {outcome} and the old ones never stopped, so "
-                f"the site is still serving the old code. The migration has already been "
-                f"applied and is not undone.{logs}"
-            ) from exc
-
-    for service in RETIRE_ORDER:
-        for cid in old.get(service, []):
-            report(f"Retiring the old {service} ({cid[:12]})")
-            if service == "frontend":
-                # Graceful quit first. In images whose entrypoint starts nginx without `exec`,
-                # bash is PID 1 and drops Docker's stop signal, so `docker stop` waits out the
-                # grace and kills nginx mid-request. Found live 2026-11-17 (`BR-DEPLOY-025`).
-                _try(["docker", "exec", cid, "nginx", "-s", "quit"], PROBE_TIMEOUT_SECONDS)
-            _run(
-                ["docker", "stop", "-t", str(STOP_GRACE_SECONDS), cid],
-                STOP_GRACE_SECONDS + PROBE_TIMEOUT_SECONDS,
-                f"stopping the old {service}",
-            )
-            _remove_container(cid, what=f"removing the old {service}")
-        # Straight after the old backend goes, not at the end: its address no longer exists,
-        # so the new nginx's connections to it hang until the connect timeout rather than
-        # failing over. Reloading after the websocket step left a 30 second window of hung
-        # requests on a client's production target, 2026-11-17 (`BR-DEPLOY-025`).
-        if service == "backend" and "frontend" in plan.web:
-            for cid in container_ids(descriptor, "frontend"):
-                _run(
-                    ["docker", "exec", cid, "nginx", "-s", "reload"],
-                    PROBE_TIMEOUT_SECONDS,
-                    "reloading the frontend",
-                )
-
-    if plan.others:
-        report(f"Recreating {', '.join(plan.others)}")
+    with record.step("configurator"):
         compose_run(
             descriptor,
-            ["up", "-d", "--no-deps", *plan.others],
+            ["run", "--rm", "--no-deps", "-T", CONFIGURATOR_SERVICE],
             COMPOSE_TIMEOUT_SECONDS,
-            "recreating the remaining services",
+            "running the configurator",
         )
+
+    report(f"Migrating {site} from the new image while the running stack keeps serving")
+    record.migrated = True
+    with record.step("migrate"):
+        compose_run(
+            descriptor,
+            ["run", "--rm", "--no-deps", "-T", BENCH_SERVICE, "bench", "--site", site, "migrate"],
+            MIGRATE_TIMEOUT_SECONDS,
+            "running bench migrate",
+        )
+    record.tables = touched_tables(descriptor)
+
+    with record.step("web"):
+        old: dict[str, list[str]] = {}
+        started: list[str] = []
+        for service in plan.web:
+            old[service] = container_ids(descriptor, service)
+            report(f"Starting a new {service} beside the running one")
+            try:
+                compose_run(
+                    descriptor,
+                    [
+                        "up",
+                        "-d",
+                        "--no-deps",
+                        "--no-recreate",
+                        "--scale",
+                        f"{service}={len(old[service]) + 1}",
+                        service,
+                    ],
+                    COMPOSE_TIMEOUT_SECONDS,
+                    f"starting a new {service}",
+                )
+                fresh = [
+                    cid for cid in container_ids(descriptor, service) if cid not in old[service]
+                ]
+                started += fresh
+                if len(fresh) != 1:
+                    raise ReconcileError(
+                        f"Expected one new {service} container and found {len(fresh)}."
+                    )
+                url = descriptor.health.url if service == BENCH_SERVICE else None
+                _await_container(descriptor, fresh[0], url, service, report=report)
+            except ReconcileError as exc:
+                # Read each log before its container goes: removal destroys the only evidence of
+                # why a candidate failed (`BR-DEPLOY-025`, `ADR-081`). The removal runs whatever
+                # the read does, so a log that cannot be read never leaves candidates behind.
+                try:
+                    logs = _candidate_logs(started)
+                finally:
+                    kept = [c for c in started if not _remove_container(c, force=True)]
+                outcome = (
+                    "The new containers were removed"
+                    if not kept
+                    else f"The new containers could not all be removed (still present: "
+                    f"{', '.join(c[:12] for c in kept)}; remove them before the next pass)"
+                )
+                raise ReconcileError(
+                    f"{exc} {outcome} and the old ones never stopped, so "
+                    f"the site is still serving the old code. The migration has already been "
+                    f"applied and is not undone.{logs}"
+                ) from exc
+
+    with record.step("retire"):
+        for service in RETIRE_ORDER:
+            for cid in old.get(service, []):
+                report(f"Retiring the old {service} ({cid[:12]})")
+                if service == "frontend":
+                    # Graceful quit first. In images whose entrypoint starts nginx without `exec`,
+                    # bash is PID 1 and drops Docker's stop signal, so `docker stop` waits out the
+                    # grace and kills nginx mid-request. Found live 2026-11-17 (`BR-DEPLOY-025`).
+                    _try(["docker", "exec", cid, "nginx", "-s", "quit"], PROBE_TIMEOUT_SECONDS)
+                _run(
+                    ["docker", "stop", "-t", str(STOP_GRACE_SECONDS), cid],
+                    STOP_GRACE_SECONDS + PROBE_TIMEOUT_SECONDS,
+                    f"stopping the old {service}",
+                )
+                _remove_container(cid, what=f"removing the old {service}")
+            # Straight after the old backend goes, not at the end: its address no longer exists,
+            # so the new nginx's connections to it hang until the connect timeout rather than
+            # failing over. Reloading after the websocket step left a 30 second window of hung
+            # requests on a client's production target, 2026-11-17 (`BR-DEPLOY-025`).
+            if service == "backend" and "frontend" in plan.web:
+                for cid in container_ids(descriptor, "frontend"):
+                    _run(
+                        ["docker", "exec", cid, "nginx", "-s", "reload"],
+                        PROBE_TIMEOUT_SECONDS,
+                        "reloading the frontend",
+                    )
+
+    with record.step("workers"):
+        if plan.others:
+            report(f"Recreating {', '.join(plan.others)}")
+            compose_run(
+                descriptor,
+                ["up", "-d", "--no-deps", *plan.others],
+                COMPOSE_TIMEOUT_SECONDS,
+                "recreating the remaining services",
+            )
+
+
+def touched_tables(descriptor: Descriptor) -> list[str] | None:
+    """The tables Frappe recorded writing during the migrate just run (`BR-DEPLOY-026`).
+
+    Frappe leaves ``touched_tables.json`` in the site folder at the end of every migrate. The
+    sites volume is shared, so the running ``backend`` reads what a one-off migrate container
+    wrote. A file read, not SQL (`ADR-022`). Best effort: None when it cannot be read.
+    """
+    output = _compose_capture(
+        descriptor,
+        ["exec", "-T", BENCH_SERVICE, "cat", f"sites/{descriptor.site}/touched_tables.json"],
+    )
+    return deploy_record.parse_tables(output)
+
+
+def _start_probe(
+    descriptor: Descriptor, *, report: Callable[[str], None]
+) -> deploy_record.Probe | None:
+    """Start the deploy record's probe when the descriptor names a URL (`BR-DEPLOY-026`).
+
+    Observation only: a probe that cannot start is reported, and the pass goes on without it.
+    """
+    settings = descriptor.record
+    if settings.probe_url is None:
+        return None
+    try:
+        return deploy_record.Probe(settings.probe_url, settings.probe_interval_ms).start()
+    except Exception as exc:
+        report(f"  could not start the deploy probe ({exc}); the record will not include it")
+        return None
+
+
+def _stop_probe(
+    probe: deploy_record.Probe, *, report: Callable[[str], None]
+) -> dict[str, float | int] | None:
+    try:
+        return probe.stop()
+    except Exception as exc:
+        report(f"  could not summarize the deploy probe ({exc})")
+        return None
+
+
+def _emit(
+    record: deploy_record.Record,
+    on_record: Callable[[str], None] | None,
+    *,
+    report: Callable[[str], None],
+) -> None:
+    """Hand the record's line to *on_record*. A failure here never fails the pass."""
+    if on_record is None:
+        return
+    try:
+        on_record(record.line())
+    except Exception as exc:
+        report(f"  could not print the deploy record ({exc})")
 
 
 def container_ids(descriptor: Descriptor, service: str) -> list[str]:
