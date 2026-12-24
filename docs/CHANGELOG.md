@@ -9,6 +9,18 @@ code changes live in git history.
 
 ---
 
+## 2026-12-24 (`ADR-076` reaffirmed; a `main` branch was considered and rejected)
+
+Brian asked whether `main` should be the primary branch. A draft superseding record was written,
+then **rejected by Brian and deleted** (never merged or indexed) after he raised the decisive
+objection: users tracking `main` would silently receive a v17 tool when `main` moved to v17. His
+scenario is now recorded in `ADR-076` as evidence. `ADR-076` stands unchanged. The remote `main`
+branch was already gone (verified 2026-12-24); only a stale local tracking ref remained, now
+pruned. Brian closed the version-bump question (commit it alone). Whether
+cairn's own version should follow the Frappe major was parked by Brian as low priority: `OQ-009`.
+
+---
+
 ## 2026-12-24 (five workstream plans written)
 
 Five plans in `docs/plans/`, one per topic, so a fresh session can resume one without this

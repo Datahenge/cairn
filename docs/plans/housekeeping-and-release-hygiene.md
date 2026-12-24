@@ -18,15 +18,21 @@ feature. Most need a decision from Brian before action; several are public.
 because CI would give every later change (cherry-picks, reimplementations, `W-051`, PR #6's
 Containerfile change) a baseline that does not depend on a local run.
 
-## Waiting on Brian (asked 2026-12-24, unanswered when this session ended)
+## Waiting on Brian (asked 2026-12-24)
 
-1. **Where did the uncommitted `0.4.15` to `0.4.17` bump come from?** Was `0.4.16` or `0.4.17`
-   ever released or tagged?
-2. **Is `version-16` the canonical branch** (with `main` stale since 2026-08-05)? CI's triggers
-   depend on this answer.
+Nothing is waiting on Brian. **Parked 2026-12-24 (Brian, low priority):** whether cairn's own
+version should follow the Frappe major is now `OQ-009` in `docs/open/OPEN_QUESTIONS.md`, with
+the notes. Do not change the version scheme until he reopens it.
 
-Everything below assumes both answers. Pushing a branch and opening a PR are public: ask Brian
-again at the moment of action; do not treat the answers above as permission to push.
+**Settled 2026-12-24 (Brian):** the branch is **`version-16`** (`ADR-076`, reaffirmed). A draft
+that would have made it `main` was rejected and deleted: users tracking `main` would silently
+get a v17 tool. `origin/main` was already gone from GitHub (verified); a stale local ref was
+pruned. CI triggers on `version-16`.
+
+Pushing a branch and opening a PR are public: ask Brian again at the moment of action.
+
+**Answered 2026-12-24 (Brian):** the origin of the `0.4.15` to `0.4.17` bump is unknown and not
+worth pursuing. Commit it on its own (see item 1).
 
 ## Items
 
@@ -35,19 +41,19 @@ again at the moment of action; do not treat the answers above as permission to p
 `pyproject.toml` and `uv.lock` show `0.4.15` to `0.4.17`, uncommitted, present from the session's
 start. The last committed bump is `0.4.15` (`9f254ad`, 2026-09-29); there is no `0.4.16` commit
 and no git tags. `CURRENT_CONTEXT.md` says a client's test VPS runs `0.4.12`. Brian has not
-said why. **Never commit it with other work** until he says. Ask: where did it come from, and
-was `0.4.16` or `0.4.17` ever released?
+said why. **Decided 2026-12-24 (Brian):** the origin does not matter; commit the bump as its own
+commit, never mixed with other work. Both files' mtimes are 2026-11-17, one second apart, which
+suggests a script or `uv` wrote them (Claude's inference, not verified).
 
 ### 2. Branch topology
 
 - GitHub's default branch is **`version-16`**, and all five PRs target it.
-- `main` is **75 commits behind** `version-16` and last changed 2026-08-05. The session tooling
-  names `main` as the main branch, which is misleading.
+- There is **no `main` on GitHub** (verified 2026-12-24). The session tooling still names
+  `main` as the main branch, which is misleading; use `version-16`.
 - The docs branch `docs/asset-cache-and-proxy-decisions` is **10 commits ahead of
   `version-16`**. `origin` has it only up to `8a9e7f5`; the nine commits since are **local
   only, unpushed**.
-- Open for Brian: which branch is canonical, and whether `main` should be brought forward or
-  retired. Any change to a remote branch is public.
+- Settled: `version-16` is canonical (see above). Any change to a remote branch is public.
 
 ### 3. Getting the docs branch reviewed and merged
 
@@ -101,12 +107,12 @@ done. Update its bullets as each plan finishes.
 
 ## Do not
 
-- Commit the version bump, push to `main`, or touch a remote branch without Brian's say.
+- Mix the version bump into another commit, push to `main`, or touch a remote branch without
+  Brian's say.
 - Name the project's servers, hosts or clients in anything public.
 
 ## First step
 
-Read Brian's answers to the two questions under "Waiting on Brian" (he intended to answer after
-a `/clear`; if he has not, ask again). Then, before writing the workflow, read
+Confirm the branch question under "Waiting on Brian" is answered. Then, before writing the workflow, read
 `.github/workflows/docs.yml` for house style (it uses `actions/checkout@v6` and
 `actions/setup-python@v6`), and check the current action versions are real before copying them.

@@ -20,7 +20,7 @@ Do not infer answers to these from general knowledge or unstated preference. Ask
 | ID | Status | Question | Context | Answer |
 |---|---|---|---|---|
 
-None open currently.
+| `OQ-009` | `open` | Should cairn's own version number follow the Frappe major it targets (for example `16.x.y` on `version-16`), instead of `0.4.x`? **Low priority; parked by Brian 2026-12-24.** | Raised by Brian so a PyPI version shows the target. Claude's notes, unconfirmed: it matches Frappe-ecosystem apps (ERPNext `15.x` on `version-15`), but a major number does not stop `pipx upgrade` from installing a v17 tool, so users would still need a documented pin (`datahenge-cairn<17`) or a separate package line; cairn's own breaking changes would have to ship as minor releases; PyPI versions cannot be reused; and the root `CHANGELOG.md` says release tracking starts at `1.0.0`. The protection that matters is the branch name (`ADR-076`). Revisit before the first release that targets a new major, at the latest | |
 
 `OQ-004`, `OQ-005`, and `OQ-006` were resolved and removed 2026-09-29, the day they were raised.
 All three concerned build-machine retention, and their answers are authoritative elsewhere:
