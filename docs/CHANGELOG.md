@@ -9,6 +9,18 @@ code changes live in git history.
 
 ---
 
+## 2026-12-24 (CI workflow added, PR #7)
+
+`.github/workflows/tests.yml`, the repository's first code CI, is in PR #7 (branch
+`ci/test-workflow`, not part of this branch): `ruff check src` and `pytest` on Python 3.11 and 3.13
+from `uv.lock`, `ai/tools/docs_check.py`, and a package job (build, `twine check --strict`, wheel
+smoke test; no upload, no credentials). Its first run found that Typer forces colored output when
+`GITHUB_ACTIONS` is set, breaking three option-name tests; the job now sets
+`_TYPER_FORCE_DISABLE_TERMINAL`. PR #7 also carries `d086658` (the `docs/scratch` exemption above),
+which merges cleanly with this branch. Process tooling, so no decision record.
+
+---
+
 ## 2026-12-24 (`ADR-076` reaffirmed; a `main` branch was considered and rejected)
 
 Brian asked whether `main` should be the primary branch. A draft superseding record was written,
