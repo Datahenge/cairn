@@ -53,6 +53,10 @@ document, an index, a decision record, `docs/scratch/` (if it's not yet worth ke
 
 Create a new document only when it has a distinct owner, audience, lifecycle, or review path.
 
+`docs/scratch/` has no word limit and is not link-checked (changed 2026-12-24): it holds working
+notes, and trimming a review to fit lost evidence. The status header is still required, and a
+note that proves useful is promoted to an owner document, ADR or requirement, or deleted.
+
 Avoid: multiple documents owning the same rule, unlabeled drafts, long notes with mixed
 authority, loading archive material without a specific reason.
 

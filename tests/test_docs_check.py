@@ -102,3 +102,15 @@ def test_the_real_tree_has_no_unresolved_fragments():
     )
 
     assert [i.format() for i in issues if i.code == "DOC005"] == []
+
+
+def test_scratch_is_exempt_from_the_word_limit_and_the_link_checks(tmp_path):
+    """Working notes may run long and point at files that no longer exist; the same text
+    elsewhere in the tree is still reported."""
+    text = "# Notes\n\nSee [gone](missing.md).\n\n" + "word " * (dc.DEFAULT_MAX_WORDS + 50)
+    write(tmp_path, "docs/scratch/notes.md", text)
+    assert codes(tmp_path) == []
+
+    write(tmp_path, "docs/notes.md", text)
+    assert sorted(codes(tmp_path)) == ["DOC001", "DOC002"]
+

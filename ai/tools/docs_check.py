@@ -8,6 +8,9 @@ Adapted from the generic checker in brian-pond/scribe_coding. Checks:
   DOC004  a path under the current user's home directory leaked into a doc
   DOC005  a Markdown link's #fragment matches no heading or anchor in its target
 
+`docs/scratch/` is exempt from DOC001, DOC002 and DOC005: working notes are not routed to by
+default, and a word limit there forced trimming evidence out of a review (2026-12-24).
+
 Run from the project root, or point --root elsewhere:
 
     python ai/tools/docs_check.py --root /path/to/cairn
@@ -42,6 +45,8 @@ EXCLUDED_PATHS = {
     Path("src/cairn/recipe"),
 }
 DEFAULT_MAX_WORDS = 2200
+#: Working notes: exempt from the word limit and the link checks (see the module docstring).
+SCRATCH_DIR = Path("docs/scratch")
 ALLOWLIST_FILENAME = ".docs_check_allowlist"
 #: Colocated with the scripts that read/write it, not the repo root — nothing else looks here.
 ALLOWLIST_REL = Path("ai/tools") / ALLOWLIST_FILENAME
@@ -225,6 +230,8 @@ def check_links_and_word_count(
     cache: dict[Path, set[str]] = {}
     for path in markdown_files(root):
         rel = repo_relative(path, root)
+        if SCRATCH_DIR in rel.parents:
+            continue
         text = path.read_text(encoding="utf-8")
 
         max_words = overrides.get(rel, max_words_default)
