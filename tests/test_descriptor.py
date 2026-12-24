@@ -240,7 +240,7 @@ def test_an_unknown_deploy_key_is_refused(tmp_path):
         descriptor.load(_write(tmp_path, MINIMAL + '[deploy]\nstrategies = "hot-swap"\n'))
 
 
-# --- deploy record (BR-DEPLOY-026, ADR-082) ---------------------------------
+# --- reconcile record (BR-DEPLOY-026, ADR-082) ---------------------------------
 
 
 def test_the_record_probes_nothing_by_default(tmp_path):

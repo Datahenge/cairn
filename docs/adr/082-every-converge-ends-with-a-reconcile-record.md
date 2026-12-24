@@ -1,13 +1,13 @@
 ---
 status: authoritative
 owner: technical
-purpose: ADR-082 — every converge prints one machine-readable deploy record, with an optional probe that measures what users saw during the pass
+purpose: ADR-082 — every converge prints one machine-readable reconcile record, with an optional probe that measures what users saw during the pass
 ---
 
-# ADR-082 — Every converge ends with a deploy record
+# ADR-082 — Every converge ends with a reconcile record
 
 **Proposed:** 2026-11-24 by Jack O'Regan Kenny, as pull request #2. **Decided:** 2026-12-24
-(Brian accepted it, kept `deploy record` as the marker, and deferred the webhook question).
+(Brian accepted it, ruled out a shared prefix, renamed the marker from `deploy record` to `reconcile record`, and deferred the webhook question).
 
 **Adds:** `BR-DEPLOY-026`. **Relates to:** `ADR-026`, `ADR-081`, `BR-DEPLOY-019`.
 
@@ -23,9 +23,9 @@ to remove downtime cannot show that it did.
 ## Decision
 
 **One line per converging pass.** After every pass that starts to converge, `reconcile`
-prints `deploy record {…}` to stdout, as the last thing it prints, whether the pass succeeded
+prints `reconcile record {…}` to stdout, as the last thing it prints, whether the pass succeeded
 or failed. One JSON object on one line, so `journalctl -u cairn-reconcile.service | grep
-'deploy record'` yields one row per deploy and `jq` reads it. It holds:
+'reconcile record'` yields one row per deploy and `jq` reads it. It holds:
 
 - `environment`, `from` (the running digest, or null on a first deploy), `to`.
 - `outcome`: `ok` or `failed`, and `error` with the failure's first line only. A failed hot
@@ -59,10 +59,12 @@ history kept by cairn (`ADR-026`).
 
 ## Answers to the two open points (Brian, 2026-12-24)
 
-- **The marker.** `deploy record` stays. Nothing else prints a machine-readable line yet, so a
-  shared prefix would be designed for lines that do not exist.
+- **The marker.** No shared prefix: nothing else prints a machine-readable line yet, so a prefix
+  would be designed for lines that do not exist. The proposal's marker was `deploy record`; Brian
+  renamed it to `reconcile record` the same day, because the user documentation reserves
+  "deploy" for ordinary English and calls what cairn does "converge" or "reconcile".
 - **The webhook.** The record does not go to the failure webhook (`BR-DEPLOY-020`). That
-  webhook is not built, and sending a deploy record off the host is a decision for when it is.
+  webhook is not built, and sending a reconcile record off the host is a decision for when it is.
 
 ## What it does not do
 

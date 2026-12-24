@@ -9,17 +9,18 @@ code changes live in git history.
 
 ---
 
-## 2026-12-24 (every converge ends with a deploy record, `ADR-082`, `BR-DEPLOY-026`)
+## 2026-12-24 (every converge ends with a reconcile record, `ADR-082`, `BR-DEPLOY-026`)
 
 Proposed by Jack O'Regan Kenny in PR #2 (2026-11-24) and accepted by Brian. A converging
-`reconcile` pass ends with one `deploy record` JSON line on stdout: path, whether `bench migrate`
+`reconcile` pass ends with one `reconcile record` JSON line on stdout: path, whether `bench migrate`
 ran and which tables it wrote, seconds per step, and, with `[record] probe_url` set, a summary of
-what that URL answered during the pass. It observes only. Brian kept `deploy record` as the
-marker and deferred the question of sending the record to the failure webhook until that webhook
-exists. `ADR-082` adds the third point below.
+what that URL answered during the pass. It observes only. Brian ruled out a shared prefix for
+machine-readable lines, renamed the marker from the proposal's `deploy record` to `reconcile record`
+(the user documentation reserves "deploy" for ordinary English), and deferred the question of
+sending the record to the failure webhook until that webhook exists.
 
 - Reimplemented against `version-16`, not merged from #2, which sits on fork changes that are not
-  here. `deploy_record.py` and its tests are Jack's, committed under his name; the integration is
+  here. `reconcile_record.py` and its tests are Jack's, committed under his name; the integration is
   new. Client names and the fork's migrate-skip context are removed from the records.
 - **Claude's addition, awaiting Brian's confirmation:** `BR-DEPLOY-026` says a failure's log text
   MUST NOT enter the record, so the `W-051` log tail cannot reach it. The code already takes only
@@ -28,7 +29,7 @@ exists. `ADR-082` adds the third point below.
   addition, awaiting Brian's confirmation:** it is narrowed to say that only `reconcile` prints a
   record, because `start` and `restart` converge without one. Whether they should is a new open
   decision in `OPEN_DECISIONS.md`.
-- Two fixes to `deploy_record.py`, found in review and committed separately from Jack's file: a
+- Two fixes to `reconcile_record.py`, found in review and committed separately from Jack's file: a
   probe request that raises (a cut-off response during a proxy reload) now counts as a failed
   sample instead of ending the probe thread, and the probe always takes one sample. A pass
   with no printer starts no probe.
@@ -162,7 +163,7 @@ hot swap itself.
 ## 2026-12-24 (ADR renumbering to avoid a collision with open pull requests)
 
 Open pull requests #2 to #5 on `version-16` (a downstream team's branches, none merged) use
-`ADR-082`, `ADR-083` and `ADR-084` for the deploy record, the retry back-off and the
+`ADR-082`, `ADR-083` and `ADR-084` for the reconcile record, the retry back-off and the
 migrate-only-what-changed decisions. This branch had already used `ADR-082` and `ADR-083`.
 Brian chose to move this branch's two ADRs rather than ask the PR author to renumber.
 

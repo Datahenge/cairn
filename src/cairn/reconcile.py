@@ -44,7 +44,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import deploy_record, hold, registry
+from . import hold, reconcile_record, registry
 from .descriptor import Descriptor
 from .errors import ReconcileError, RegistryError
 from .tagging import ADOPT_OWNED_TAG
@@ -197,7 +197,7 @@ def run_locked(
     Split out of :func:`run` so a lifecycle verb can take the lock once and perform several
     steps under it. Never acquires the lock itself; calling it unlocked is a caller error.
 
-    A pass that converges hands one deploy record line to *on_record* as its last act, whether
+    A pass that converges hands one reconcile record line to *on_record* as its last act, whether
     it succeeded or failed (`BR-DEPLOY-026`). A converged or dry-run pass hands none, and a
     caller that passes no *on_record* gets no record and no probe.
     """
@@ -220,7 +220,7 @@ def run_locked(
             detail=_would_do(state, hot_swap=_will_hot_swap(descriptor, state)),
         )
 
-    record = deploy_record.Record(
+    record = reconcile_record.Record(
         environment=descriptor.environment,
         replaced=state.running_digest,
         enabled=state.desired_digest,
@@ -272,7 +272,7 @@ def converge(
     state: State,
     *,
     report: Callable[[str], None] = lambda message: None,
-    record: deploy_record.Record | None = None,
+    record: reconcile_record.Record | None = None,
 ) -> None:
     """Pull, recreate the stack in place, migrate, and verify health (`BR-DEPLOY-003`).
 
@@ -285,7 +285,7 @@ def converge(
     site creation already is (`BR-DEPLOY-007`).
     """
     reference = descriptor.reference
-    record = record if record is not None else deploy_record.Record()
+    record = record if record is not None else reconcile_record.Record()
 
     report(f"Pulling {reference}")
     with record.step("pull"):
@@ -407,7 +407,7 @@ def hot_swap(
     plan: SwapPlan,
     *,
     report: Callable[[str], None] = lambda message: None,
-    record: deploy_record.Record | None = None,
+    record: reconcile_record.Record | None = None,
 ) -> None:
     """Migrate from the new image, then replace the web tier side by side (`BR-DEPLOY-025`).
 
@@ -430,7 +430,7 @@ def hot_swap(
     migration is not undone.
     """
     site = descriptor.site
-    record = record if record is not None else deploy_record.Record()
+    record = record if record is not None else reconcile_record.Record()
 
     report("Running the configurator from the new image")
     with record.step("configurator"):
@@ -552,13 +552,13 @@ def touched_tables(descriptor: Descriptor) -> list[str] | None:
         descriptor,
         ["exec", "-T", BENCH_SERVICE, "cat", f"sites/{descriptor.site}/touched_tables.json"],
     )
-    return deploy_record.parse_tables(output)
+    return reconcile_record.parse_tables(output)
 
 
 def _start_probe(
     descriptor: Descriptor, *, report: Callable[[str], None]
-) -> deploy_record.Probe | None:
-    """Start the deploy record's probe when the descriptor names a URL (`BR-DEPLOY-026`).
+) -> reconcile_record.Probe | None:
+    """Start the reconcile record's probe when the descriptor names a URL (`BR-DEPLOY-026`).
 
     Observation only: a probe that cannot start is reported, and the pass goes on without it.
     """
@@ -566,24 +566,24 @@ def _start_probe(
     if settings.probe_url is None:
         return None
     try:
-        return deploy_record.Probe(settings.probe_url, settings.probe_interval_ms).start()
+        return reconcile_record.Probe(settings.probe_url, settings.probe_interval_ms).start()
     except Exception as exc:
-        report(f"  could not start the deploy probe ({exc}); the record will not include it")
+        report(f"  could not start the reconcile probe ({exc}); the record will not include it")
         return None
 
 
 def _stop_probe(
-    probe: deploy_record.Probe, *, report: Callable[[str], None]
+    probe: reconcile_record.Probe, *, report: Callable[[str], None]
 ) -> dict[str, float | int] | None:
     try:
         return probe.stop()
     except Exception as exc:
-        report(f"  could not summarize the deploy probe ({exc})")
+        report(f"  could not summarize the reconcile probe ({exc})")
         return None
 
 
 def _emit(
-    record: deploy_record.Record,
+    record: reconcile_record.Record,
     on_record: Callable[[str], None] | None,
     *,
     report: Callable[[str], None],
@@ -594,7 +594,7 @@ def _emit(
     try:
         on_record(record.line())
     except Exception as exc:
-        report(f"  could not print the deploy record ({exc})")
+        report(f"  could not print the reconcile record ({exc})")
 
 
 def container_ids(descriptor: Descriptor, service: str) -> list[str]:

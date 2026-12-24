@@ -154,12 +154,12 @@ def test_reconcile_halts_and_reports_on_failure(target, monkeypatch):
     assert "Timing" in result.stderr  # how long it ran before failing still matters
 
 
-def test_reconcile_prints_the_deploy_record_on_stdout(target, monkeypatch):
+def test_reconcile_prints_the_reconcile_record_on_stdout(target, monkeypatch):
     """BR-DEPLOY-026: the record is plain stdout, so journald keeps it and `jq` can read it."""
     state = reconcile.State(desired_digest="sha256:aaa", running_digest="sha256:bbb", stack_up=True)
 
     def _run(desc, dry_run=False, report=None, on_record=None):
-        on_record('deploy record {"outcome":"ok"}')
+        on_record('reconcile record {"outcome":"ok"}')
         return reconcile.Outcome(
             converged=True, changed=True, state=state, detail="Converged to sha256:aaa."
         )
@@ -169,8 +169,8 @@ def test_reconcile_prints_the_deploy_record_on_stdout(target, monkeypatch):
     result = runner.invoke(cli_adopt.app, ["reconcile", "--descriptor", str(target)])
 
     assert result.exit_code == 0
-    assert 'deploy record {"outcome":"ok"}' in result.stdout.splitlines()
-    assert "deploy record" not in result.stderr
+    assert 'reconcile record {"outcome":"ok"}' in result.stdout.splitlines()
+    assert "reconcile record" not in result.stderr
 
 
 def test_a_missing_descriptor_names_the_file(tmp_path, monkeypatch):
