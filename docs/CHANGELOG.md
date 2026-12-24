@@ -9,6 +9,25 @@ code changes live in git history.
 
 ---
 
+## 2026-12-24 (every converge ends with a deploy record, `ADR-082`, `BR-DEPLOY-026`)
+
+Proposed by Jack O'Regan Kenny in PR #2 (2026-11-24) and accepted by Brian. A converging
+`reconcile` pass ends with one `deploy record` JSON line on stdout: path, whether `bench migrate`
+ran and which tables it wrote, seconds per step, and, with `[record] probe_url` set, a summary of
+what that URL answered during the pass. It observes only. Brian kept `deploy record` as the
+marker and deferred the question of sending the record to the failure webhook until that webhook
+exists. `ADR-082` adds the third point below.
+
+- Reimplemented against `version-16`, not merged from #2, which sits on fork changes that are not
+  here. `deploy_record.py` and its tests are Jack's, committed under his name; the integration is
+  new. Client names and the fork's migrate-skip context are removed from the records.
+- **Claude's addition, awaiting Brian's confirmation:** `BR-DEPLOY-026` says a failure's log text
+  MUST NOT enter the record, so the `W-051` log tail cannot reach it. The code already takes only
+  the first line of the error.
+- `W-045` records the live check. Not run on a real target.
+
+---
+
 ## 2026-12-24 (a hot swap removes old containers with their volumes and keeps a failed candidate's log, `BR-DEPLOY-025`, `ADR-081`, `W-051`)
 
 Two changes to how a hot swap removes containers, made together because they touch the same
