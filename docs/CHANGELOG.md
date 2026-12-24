@@ -9,6 +9,15 @@ code changes live in git history.
 
 ---
 
+## 2026-12-24 (`W-051` details settled)
+
+Brian set the `W-051` log tail at the last 100 lines (Claude had suggested 50) and agreed the
+rest: every started candidate, stderr and journal only. The sentence in `ADR-081` saying the
+failure webhook may carry the logs was struck (payload has no logs; they could leak secrets to
+an outside URL). Implementation waits until Brian has reviewed PR #5.
+
+---
+
 ## 2026-12-24 (`ADR-081` accepted)
 
 Brian accepted the opt-in hot swap. `ADR-081` is now `authoritative` with a "Decided" line;

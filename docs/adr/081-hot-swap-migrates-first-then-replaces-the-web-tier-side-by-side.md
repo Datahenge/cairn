@@ -142,10 +142,16 @@ Claude proposed both answers with the reasoning below; Brian confirmed them.
 - **The gap this answer closes.** The code ran `docker rm -f` on every candidate and kept
   nothing, so the report said why the probe timed out but not why the container failed. Removal
   threw away the evidence that inspection was meant to provide.
-- **The rule.** Before removing a candidate, `reconcile` captures a bounded tail of that
-  container's log and includes it in the failure report on stderr (`BR-DEPLOY-019`: log only to
-  stdout and stderr). The optional failure webhook (`BR-DEPLOY-020`) may carry the same text.
-  The tail length is an implementation detail, not fixed here. The requirement is recorded in
-  `BR-DEPLOY-025`; implementation is `W-051`.
+- **The rule.** Before removing a candidate, `reconcile` captures the last 100 lines of that
+  container's log (a fixed constant, like the stop grace) and includes them in the failure
+  report on stderr (`BR-DEPLOY-019`: log only to stdout and stderr). It does this for every
+  candidate it started, not only the one that failed. Brian set the length at 100 on
+  2026-12-24 (Claude had suggested 50). The requirement is recorded in `BR-DEPLOY-025`;
+  implementation is `W-051`.
+- **Not sent to the failure webhook.** An earlier draft of this section said the webhook
+  (`BR-DEPLOY-020`) may carry the same text. Struck 2026-12-24: the webhook payload is defined
+  as environment, failed step, image digest, timestamp and error summary, with no logs, and
+  it POSTs to an operator-configured outside URL, while a container's log can hold a
+  connection string or a site name. Brian agreed.
 
 *(BR-DEPLOY-003, BR-DEPLOY-003a, BR-DEPLOY-016, BR-DEPLOY-018, BR-DEPLOY-025, BR-VEND-001)*
