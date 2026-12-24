@@ -43,6 +43,8 @@ EXCLUDED_DIRS = {
 #: ruff's own `extend-exclude` in pyproject.toml.
 EXCLUDED_PATHS = {
     Path("src/cairn/recipe"),
+    # A separate private repository checked out inside this one and gitignored here (AGENTS.md).
+    Path("internal"),
 }
 DEFAULT_MAX_WORDS = 2200
 #: Working notes: exempt from the word limit and the link checks (see the module docstring).

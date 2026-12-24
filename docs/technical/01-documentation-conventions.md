@@ -48,14 +48,16 @@ extension.
 ## Sprawl Control
 
 Before creating a new Markdown document, ask whether the material belongs in an existing owner
-document, an index, a decision record, `docs/scratch/` (if it's not yet worth keeping), or
+document, an index, a decision record, `internal/scratch/` (private, if it's not yet worth keeping), or
 `docs/archive/`.
 
 Create a new document only when it has a distinct owner, audience, lifecycle, or review path.
 
-`docs/scratch/` has no word limit and is not link-checked (changed 2026-12-24): it holds working
-notes, and trimming a review to fit lost evidence. The status header is still required, and a
-note that proves useful is promoted to an owner document, ADR or requirement, or deleted.
+Working notes live in `internal/scratch/`, in the separate private repository checked out as
+`internal/` (changed 2026-12-24), so they are neither published nor checked here. A note that
+proves useful is promoted to an owner document, ADR or requirement, or deleted.
+`ai/tools/docs_check.py` still exempts a `docs/scratch/` directory from the word limit and link
+checks if one is ever created locally.
 
 Avoid: multiple documents owning the same rule, unlabeled drafts, long notes with mixed
 authority, loading archive material without a specific reason.

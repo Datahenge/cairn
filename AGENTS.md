@@ -6,32 +6,23 @@ This project follows **Scribe Coding** — Document-Driven AI Development:
 Documentation is a living contract that **precedes and governs** code. These are the
 ground rules for how the human and the AI collaborate here. They bind the AI.
 
-## Unfinished work: tell Brian at the start of every session
+## Working layer: a separate private repository (`internal/`)
 
-**Before anything else in a new session, remind Brian that this work, begun 2026-11-20, is
-incomplete and has no code changes yet.** Remove this section only when Brian says it is done.
+`internal/` is a separate, private repository, checked out inside this one and gitignored here.
+It holds the status, the working plans and the scratch notes. Commit to it with
+`git -C internal`, never from this repository. Its own rules are in `internal/README.md`.
 
-- **`ADR-085`** (`needs_user`): the frontend's cache policy for `/assets`, from a stale
-  JavaScript incident. Findings: `docs/technical/04h-lessons-frappe-asset-caching.md`.
-- **`ADR-086`** (`needs_user`): how traffic reaches the frontend (`none`, `bundled`,
-  `external`), five open points.
-- **`ADR-081`** (hot swap): accepted 2026-12-24. Still open: **`W-051`** (capture a failed
-  candidate's logs before removal; no code yet) and **`W-044`** (verify on a live target).
-- **`W-048`**: review of a downstream fork's hot-swap follow-ons. The review found seven
-  changes, not the five the row lists, plus defects (asset retention measured from build time;
-  the schema fingerprint misses Python run by `after_migrate` hooks; nginx pinning by `sed`
-  should move into the template). Brian has not yet agreed the review; correct the row once he
-  does. No longer blocked. `W-049` and `W-050` follow from `ADR-085`.
-
-**Plans for these workstreams** (written 2026-12-24, one topic each; start a session on one):
-
-| Plan | Path | Covers |
-| --- | --- | --- |
-| A | `docs/plans/pr-triage-and-credit.md` | PRs #2 to #5, cherry-picks, credit |
-| B | `docs/plans/hot-swap-follow-through.md` | `W-051`, `W-048` outcomes, `bench clear-cache` ruling, `W-044` |
-| C | `docs/plans/asset-caching-and-proxy-decisions.md` | `ADR-085`, `ADR-086`, `W-049`, `W-050` |
-| D | `docs/plans/app-subfolder-pr6.md` | PR #6, `OQ-007`, `OQ-008` |
-| E | `docs/plans/housekeeping-and-release-hygiene.md` | version bump, branches, CI |
+- **Before anything else in a new session, read `internal/status.md` if it exists, and remind
+  Brian of the unfinished work it lists.** If `internal/` is absent, say so and carry on. Do not
+  invent status, and do not copy status into this repository.
+- **Placement test:** would a user or contributor need this to understand cairn? If yes, it is
+  public. Working material, and anything specific to a client, a host or a third party, goes in
+  `internal/`.
+- **Nothing public may depend on `internal/`.** No file in this repository links to a file
+  there, and the requirements, decisions and user docs stay complete without it.
+- **Never write client names, server details or deployment layout into a public file.** Before
+  any push, scan the unpushed commits for them. Rewrite local unpushed history if needed: a
+  later fix commit still publishes the old text.
 
 ## Two Paths
 
@@ -143,10 +134,10 @@ traceability.
 | `docs/archive/` | Fully-retired ADRs/decisions, with a forwarding stub left at the original path | — |
 | `docs/discussions/discussion-log.md` | Narrative design record | — |
 | `docs/open/OPEN_QUESTIONS.md`, `docs/open/OPEN_DECISIONS.md`, `docs/open/OPEN_WORK.md` | Live queues: unresolved questions, pending/deferred decisions, outstanding work | — |
-| `docs/scratch/` | Temporary working notes; promote or delete | — |
+| `internal/` | Separate private repository: `status.md`, working plans, scratch notes (gitignored here) | — |
 | `docs/CHANGELOG.md` | Living-documentation revisions (requirements + decisions + discussion) | — |
 | `CHANGELOG.md` (root) | Software release history | — |
-| `docs/plans/` | Narrative implementation plans, downstream of requirements | — |
+| `docs/plans/` | Narrative design plans that explain the product, downstream of requirements; working plans live in `internal/plans/` | — |
 | `userdocs/` | Published end-user documentation (mkdocs-material → GitHub Pages, `ADR-045`) — the only tree a user ever sees; **Path 1** | — |
 | `src/cairn/recipe/` | Owned Docker build recipe (Containerfile + compose YAML), authored and maintained directly by cairn — no vendoring, no pin, freely edited (`ADR-059`) | — |
 
@@ -174,8 +165,8 @@ traceability.
 ## Documentation Hygiene
 
 Follow `docs/technical/01-documentation-conventions.md` for status headers and sprawl control
-before creating a new Markdown document. Use `docs/scratch/` for notes that aren't yet worth
-keeping. Run `ai/tools/docs_check.py` before considering a documentation change complete.
+before creating a new Markdown document. Use `internal/scratch/` (private) for notes that aren't yet
+worth keeping. Run `ai/tools/docs_check.py` before considering a documentation change complete.
 Before minting a new `docs/adr/` or `docs/decisions/` file, check that same document's "When A
 Decision Earns A Decision/ADR File" section — process/tooling/scaffolding changes get a
 `docs/CHANGELOG.md` entry instead, never a new ID.
