@@ -9,6 +9,17 @@ code changes live in git history.
 
 ---
 
+## 2026-12-24 (five workstream plans written)
+
+Five plans in `docs/plans/`, one per topic, so a fresh session can resume one without this
+session's context: `pr-triage-and-credit.md`, `hot-swap-follow-through.md`,
+`asset-caching-and-proxy-decisions.md`, `app-subfolder-pr6.md`,
+`housekeeping-and-release-hygiene.md`. Each separates what Brian settled from Claude's
+unconfirmed recommendations. Routed from the `AGENTS.md` unfinished-work section and
+`ai/CURRENT_CONTEXT.md`. No decisions were made by writing them.
+
+---
+
 ## 2026-12-24 (`docs/scratch/` exempt from the word limit and link checks)
 
 Methodology change at Brian's request. `ai/tools/docs_check.py` now skips `docs/scratch/` for

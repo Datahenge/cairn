@@ -23,6 +23,16 @@ incomplete and has no code changes yet.** Remove this section only when Brian sa
   should move into the template). Brian has not yet agreed the review; correct the row once he
   does. No longer blocked. `W-049` and `W-050` follow from `ADR-085`.
 
+**Plans for these workstreams** (written 2026-12-24, one topic each; start a session on one):
+
+| Plan | Path | Covers |
+| --- | --- | --- |
+| A | `docs/plans/pr-triage-and-credit.md` | PRs #2 to #5, cherry-picks, credit |
+| B | `docs/plans/hot-swap-follow-through.md` | `W-051`, `W-048` outcomes, `bench clear-cache` ruling, `W-044` |
+| C | `docs/plans/asset-caching-and-proxy-decisions.md` | `ADR-085`, `ADR-086`, `W-049`, `W-050` |
+| D | `docs/plans/app-subfolder-pr6.md` | PR #6, `OQ-007`, `OQ-008` |
+| E | `docs/plans/housekeeping-and-release-hygiene.md` | version bump, branches, CI |
+
 ## Two Paths
 
 Decide which path the task is on before doing anything else.

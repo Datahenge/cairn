@@ -49,6 +49,7 @@ real host). Do not infer status from this file.
 | Architecture rationale | `docs/adr/README.md`, `docs/decisions/README.md` |
 | Pending decisions needing sign-off | `docs/open/OPEN_DECISIONS.md` |
 | Outstanding implementation or cleanup work | `docs/open/OPEN_WORK.md` |
+| Resuming the 2026-12-24 workstreams (PRs, hot swap, asset and proxy decisions, PR #6, housekeeping) | `AGENTS.md` "Unfinished work" table, then the one plan it names in `docs/plans/` |
 | Documentation ownership / what to read for topic X | `docs/technical/25-documentation-authority.md` |
 
 ## Standing Rules
