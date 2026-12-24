@@ -1,12 +1,13 @@
 ---
-status: exploratory
+status: authoritative
 owner: technical
 purpose: ADR-081 — opt-in hot swap; migrate from the new image first, then start the new web containers beside the old ones before retiring them
 ---
 
 # ADR-081 — Hot swap migrates first, then replaces the web tier side by side
 
-**Proposed:** 2026-11-17 (a client, contributed as a pull request; awaiting Brian).
+**Proposed:** 2026-11-17 (a client, contributed as a pull request). **Decided:** 2026-12-24
+(Brian accepted it, with all three open points answered).
 
 **Adds:** `BR-DEPLOY-025`. **Amends:** `BR-DEPLOY-003`, `BR-DEPLOY-016` (both now name
 `recreate` as the default strategy). **Relates to:** `ADR-014`, `ADR-025`, `ADR-037`.
@@ -104,8 +105,7 @@ swap would remove the link under the running frontend for a moment.
    pass leave it running for inspection?~~ **Answered by Brian, 2026-12-24:** remove it, and
    capture its logs first. See below.
 
-`ADR-081` as a whole is still `exploratory`: Brian has answered all three open points but has
-not yet said he accepts the opt-in hot swap itself.
+Brian then accepted `ADR-081` as a whole on 2026-12-24.
 
 ## Decisions recorded 2026-12-24
 

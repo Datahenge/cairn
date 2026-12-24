@@ -201,7 +201,7 @@ recreated **in place** (`compose up`) unless the descriptor opts into hot swap
 (`BR-DEPLOY-025`). `bench migrate` runs after **every** image enable, including rollback.
 *(ADR-014)*
 
-**`BR-DEPLOY-025`** *(opt-in hot swap; proposed 2026-11-17, awaiting Brian, `ADR-081`)* — With
+**`BR-DEPLOY-025`** *(opt-in hot swap; proposed 2026-11-17, accepted 2026-12-24, `ADR-081`)* — With
 `[deploy] strategy = "hot-swap"` and a stack already up, `reconcile` MUST: pull; refuse, changing
 nothing, if a web service publishes a host port or sets `container_name`; take the recreate path
 if the new image's app list differs; run the configurator and `bench migrate` in one-off

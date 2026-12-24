@@ -15,14 +15,13 @@ incomplete and has no code changes yet.** Remove this section only when Brian sa
   JavaScript incident. Findings: `docs/technical/04h-lessons-frappe-asset-caching.md`.
 - **`ADR-086`** (`needs_user`): how traffic reaches the frontend (`none`, `bundled`,
   `external`), five open points.
-- **`ADR-081`** (hot swap): Brian answered all three open points (no blue/green; the stop grace
-  stays a constant; a failed candidate is removed after its logs are captured, `W-051`). He has
-  not yet said he accepts the hot swap itself.
+- **`ADR-081`** (hot swap): accepted 2026-12-24. Still open: **`W-051`** (capture a failed
+  candidate's logs before removal; no code yet) and **`W-044`** (verify on a live target).
 - **`W-048`**: review of a downstream fork's hot-swap follow-ons. The review found seven
   changes, not the five the row lists, plus defects (asset retention measured from build time;
   the schema fingerprint misses Python run by `after_migrate` hooks; nginx pinning by `sed`
   should move into the template). Brian has not yet agreed the review; correct the row once he
-  does. `W-049` and `W-050` follow from `ADR-085`.
+  does. No longer blocked. `W-049` and `W-050` follow from `ADR-085`.
 
 ## Two Paths
 

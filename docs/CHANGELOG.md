@@ -9,6 +9,17 @@ code changes live in git history.
 
 ---
 
+## 2026-12-24 (`ADR-081` accepted)
+
+Brian accepted the opt-in hot swap. `ADR-081` is now `authoritative` with a "Decided" line;
+`BR-DEPLOY-025`'s marker, the ADR README row and the implementation index row no longer say
+"awaiting Brian". `OPEN_DECISIONS.md` row is `implemented` (code merged upstream, not verified
+live). `W-048` is unblocked (`open`); its review is still not agreed. `AGENTS.md` now lists
+`W-051` and `W-044` as the remaining hot-swap work. The entry below recorded the open-point
+answers while `ADR-081` was still `exploratory`.
+
+---
+
 ## 2026-12-24 (`ADR-081` open points 2 and 3 answered)
 
 Brian confirmed two recommendations Claude made (the reasoning is in `ADR-081`, "Decisions
