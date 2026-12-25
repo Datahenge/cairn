@@ -31,13 +31,13 @@ or failed. One JSON object on one line, so `journalctl -u cairn-reconcile.servic
 - `outcome`: `ok` or `failed`, and `error` with the failure's first line only. A failed hot
   swap's log tail (`BR-DEPLOY-025`) is on later lines of the exception and never enters the
   record.
-- `path`: `recreate` or `hot-swap`, and `path_note` when hot swap was configured but not
+- `strategy`: `recreate` or `hot-swap`, and `strategy_note` when hot swap was configured but not
   taken (first deploy, stack down, the app list changed).
 - `migrate`: whether `bench migrate` ran and how long it took. When it ran, the tables Frappe
-  wrote during it, read from the `touched_tables.json` Frappe leaves in the site folder. cairn
+  touched during it, read from the `touched_tables.json` Frappe leaves in the site folder. cairn
   reads that one file with `exec backend cat`; it runs no SQL (`ADR-022`).
-- `steps`: seconds per step (pull, configurator, migrate, start, web, retire, workers, health;
-  only the steps the path took).
+- `steps`: seconds per step (pull, configurator, migrate, start, start_new, stop_old, workers,
+  health; only the steps the pass took).
 - `probe`, when configured (below).
 
 **An optional probe that sees what users see.** A new optional `[record]` table takes

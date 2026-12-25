@@ -217,8 +217,8 @@ behind per container, per deploy. It MUST NOT remove a named volume or a bind mo
 
 **`BR-DEPLOY-026`** *(reconcile record; proposed 2026-11-24, accepted 2026-12-24, `ADR-082`)* — A
 `reconcile` pass that starts to converge MUST end, on success or failure, by printing one
-`reconcile record` JSON line to stdout: digests, outcome, path, whether `bench migrate` ran and
-what it wrote, and seconds per step. With `[record] probe_url` set it MUST add a summary of
+`reconcile record` JSON line to stdout: digests, outcome, strategy, whether `bench migrate` ran and
+which tables Frappe touched, and seconds per step. With `[record] probe_url` set it MUST add a summary of
 that URL's answers during the pass. Both observe only; an error in either is reported and
 ignored. A failure's log text MUST NOT enter the record. *(ADR-082, BR-DEPLOY-019)*
 

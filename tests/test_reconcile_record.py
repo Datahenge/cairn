@@ -69,7 +69,7 @@ def test_nothing_probed_summarizes_to_zeroes():
 
 def test_the_record_is_one_line_of_json_behind_its_marker():
     record = Record(environment="staging", replaced="sha256:old", enabled="sha256:new")
-    record.path = "hot-swap"
+    record.strategy = "hot-swap"
     record.migrated = True
     record.tables = ["tabItem"]
     record.steps = {"migrate": 41.2}
@@ -82,7 +82,7 @@ def test_the_record_is_one_line_of_json_behind_its_marker():
     assert payload["migrate"] == {
         "ran": True,
         "seconds": 41.2,
-        "tables_written": 1,
+        "tables_touched": 1,
         "tables": ["tabItem"],
     }
     assert payload["from"] == "sha256:old"
@@ -93,7 +93,7 @@ def test_a_long_table_list_is_cut_but_counted():
 
     migrate = record.as_dict()["migrate"]
 
-    assert migrate["tables_written"] == 80
+    assert migrate["tables_touched"] == 80
     assert len(migrate["tables"]) == reconcile_record.MAX_TABLES
 
 
@@ -109,12 +109,12 @@ def test_a_failure_keeps_only_its_first_line():
 def test_steps_add_up_under_one_name():
     record = Record()
 
-    with record.step("retire"):
+    with record.step("stop_old"):
         pass
-    with record.step("retire"):
+    with record.step("stop_old"):
         pass
 
-    assert list(record.steps) == ["retire"]
+    assert list(record.steps) == ["stop_old"]
 
 
 def test_touched_tables_must_be_a_list_of_names():

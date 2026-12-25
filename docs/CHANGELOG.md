@@ -12,8 +12,8 @@ code changes live in git history.
 ## 2026-12-24 (every converge ends with a reconcile record, `ADR-082`, `BR-DEPLOY-026`)
 
 Proposed by Jack O'Regan Kenny in PR #2 (2026-11-24) and accepted by Brian. A converging
-`reconcile` pass ends with one `reconcile record` JSON line on stdout: path, whether `bench migrate`
-ran and which tables it wrote, seconds per step, and, with `[record] probe_url` set, a summary of
+`reconcile` pass ends with one `reconcile record` JSON line on stdout: strategy, whether `bench migrate`
+ran and which tables Frappe touched, seconds per step, and, with `[record] probe_url` set, a summary of
 what that URL answered during the pass. It observes only. Brian ruled out a shared prefix for
 machine-readable lines, renamed the marker from the proposal's `deploy record` to `reconcile record`
 (the user documentation reserves "deploy" for ordinary English), and deferred the question of
@@ -29,6 +29,12 @@ sending the record to the failure webhook until that webhook exists.
   addition, awaiting Brian's confirmation:** it is narrowed to say that only `reconcile` prints a
   record, because `start` and `restart` converge without one. Whether they should is a new open
   decision in `OPEN_DECISIONS.md`.
+- Names settled before release, at Brian's request after a review of confusing terms: the record
+  says `strategy` (as the descriptor does) instead of `path`, `tables_touched` instead of
+  `tables_written` (Frappe's own word is "touched", and its list can include name fragments such as
+  `tabHas`), and the steps `start_new` and `stop_old` instead of `web` and `retire` (`cairn-build
+  retire` means something else). The settings class is `RecordSettings`, since `Record` is the data
+  of one pass. The `[record]` keys `probe_url` and `probe_interval_ms` stay.
 - Two fixes to `reconcile_record.py`, found in review and committed separately from Jack's file: a
   probe request that raises (a cut-off response during a proxy reload) now counts as a failed
   sample instead of ending the probe thread, and the probe always takes one sample. A pass
