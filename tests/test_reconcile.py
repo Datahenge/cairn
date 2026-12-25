@@ -956,7 +956,7 @@ def test_a_hot_swap_reconcile_result_names_its_strategy_migrate_and_tables(stack
     assert result["outcome"] == "ok"
     assert result["strategy"] == "hot-swap"
     assert result["from"] == OTHER and result["to"] == DESIRED
-    assert "seconds" in result["migrate"]
+    assert "migrate" in result["steps"]
     assert result["migrate"]["tables"] == ["tabBOM", "tabItem"]
     assert result["migrate"]["tables_touched"] == 2
     assert {"pull", "configurator", "migrate", "start_new", "stop_old", "workers", "health"} <= set(
@@ -977,7 +977,7 @@ def test_a_recreate_pass_reconcile_result_names_its_strategy_and_steps(
     assert result["strategy"] == "recreate"
     assert "strategy_note" not in result
     assert {"pull", "start", "migrate", "health"} <= set(result["steps"])
-    assert "seconds" in result["migrate"]
+    assert "migrate" in result["steps"]
 
 
 def test_a_hot_swap_that_falls_back_says_why_in_its_reconcile_result(stack):
@@ -997,9 +997,9 @@ def test_a_missing_touched_tables_file_is_left_out_not_an_error(stack):
 
     reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
 
-    migrate = _result_of(lines)["migrate"]
-    assert "seconds" in migrate
-    assert "tables" not in migrate
+    result = _result_of(lines)
+    assert "migrate" in result["steps"]
+    assert "migrate" not in result
 
 
 def test_a_failed_pass_still_prints_its_reconcile_result(stack, monkeypatch):

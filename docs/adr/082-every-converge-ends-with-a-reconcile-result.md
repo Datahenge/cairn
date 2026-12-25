@@ -33,10 +33,10 @@ or failed. One JSON object on one line, so `journalctl -u cairn-reconcile.servic
   reconcile result.
 - `strategy`: `recreate` or `hot-swap`, and `strategy_note` when hot swap was configured but not
   taken (first deploy, stack down, the app list changed).
-- `migrate`: how long `bench migrate` took and the tables Frappe touched during it, read from the
+- `migrate`: the tables Frappe touched during `bench migrate`, read from the
   `touched_tables.json` Frappe leaves in the site folder. It is absent when the pass failed before
-  `bench migrate` started. cairn reads that one file with `exec backend cat`; it runs no SQL
-  (`ADR-022`).
+  the list existed. cairn reads that one file with `exec backend cat`; it runs no SQL (`ADR-022`).
+  How long the migrate took is in `steps`.
 - `steps`: seconds per step (pull, configurator, migrate, start, start_new, stop_old, workers,
   health; only the steps the pass took).
 - `probe`, when configured (below).
@@ -66,6 +66,12 @@ history kept by cairn (`ADR-026`).
   "reconcile".
 - **The webhook.** The reconcile result does not go to the failure webhook (`BR-DEPLOY-020`). That
   webhook is not built, and sending a reconcile result off the host is a decision for when it is.
+
+## Why the touched tables are kept
+
+Brian's reasoning, 2026-12-24: when a deploy goes wrong, this list is the only evidence of which
+database tables the migrate involved, and without it you are left guessing. It is not useful on
+every pass, but it is useful when it needs to be.
 
 ## What it does not do
 

@@ -12,8 +12,8 @@ code changes live in git history.
 ## 2026-12-24 (every converge ends with a reconcile result, `ADR-082`, `BR-DEPLOY-026`)
 
 Proposed by Jack O'Regan Kenny in PR #2 (2026-11-24) and accepted by Brian. A converging
-`reconcile` pass ends with one `reconcile result` JSON line on stdout: strategy, how long `bench migrate`
-took and which tables Frappe touched, seconds per step, and, with `[probe] url` set, a summary of
+`reconcile` pass ends with one `reconcile result` JSON line on stdout: strategy, which tables Frappe touched
+during `bench migrate`, seconds per step, and, with `[probe] url` set, a summary of
 what that URL answered during the pass. It observes only. Brian ruled out a shared prefix for
 machine-readable lines, chose `reconcile result` as the term (the user documentation reserves
 "deploy" for ordinary English), and deferred the question of sending the reconcile result to the
