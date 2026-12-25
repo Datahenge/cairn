@@ -1061,8 +1061,8 @@ def test_the_probe_summary_joins_the_reconcile_result(stack, monkeypatch):
 
     reconcile.run(
         _hot_swap_descriptor(
-            record=descriptor.RecordSettings(
-                probe_url="https://erp.example.com/api/method/ping", probe_interval_ms=100
+            probe=descriptor.ProbeSettings(
+                url="https://erp.example.com/api/method/ping", interval_ms=100
             )
         ),
         on_reconcile_result=lines.append,

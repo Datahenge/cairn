@@ -53,7 +53,7 @@ TOP_LEVEL_KEYS = {
     "secrets",
     "health",
     "deploy",
-    "record",
+    "probe",
 }
 
 #: How `reconcile` replaces a running stack (`BR-DEPLOY-016`, `BR-DEPLOY-025`, `ADR-081`).
@@ -112,17 +112,17 @@ class Deploy:
 
 
 @dataclass(frozen=True)
-class RecordSettings:
-    """What the reconcile result measures beyond the pass itself (`BR-DEPLOY-026`, `ADR-082`).
+class ProbeSettings:
+    """The optional URL probe that runs during a reconcile pass (`BR-DEPLOY-026`, `ADR-082`).
 
-    The record prints on every converging pass whatever this says. A ``probe_url`` adds a
+    The reconcile result prints on every converging pass whatever this says. A ``url`` adds a
     summary of how that URL answered while the pass ran; without one, nothing is probed.
     """
 
     #: A URL requested from the host, through whatever proxy users reach the site by.
-    probe_url: str | None = None
+    url: str | None = None
     #: Milliseconds between probe requests.
-    probe_interval_ms: int = 500
+    interval_ms: int = 500
 
 
 #: The fastest the probe may run. Faster adds load without telling the operator anything new.
@@ -145,7 +145,7 @@ class Descriptor:
     compose: Compose = field(default_factory=Compose)
     health: Health = field(default_factory=Health)
     deploy: Deploy = field(default_factory=Deploy)
-    record: RecordSettings = field(default_factory=RecordSettings)
+    probe: ProbeSettings = field(default_factory=ProbeSettings)
     secret_mechanism: str = "none"
     path: Path | None = None
 
@@ -195,7 +195,7 @@ def load(path: Path | None = None) -> Descriptor:
         compose=_compose(target, data.get("compose", {})),
         health=_health(target, data.get("health", {})),
         deploy=_deploy(target, data.get("deploy", {})),
-        record=_record(target, data.get("record", {})),
+        probe=_probe(target, data.get("probe", {})),
         secret_mechanism=_secret_mechanism(target, data.get("secrets", {})),
         path=target,
     )
@@ -220,7 +220,7 @@ def _compose(path: Path, section: object) -> Compose:
     if not isinstance(overrides, list) or not all(isinstance(name, str) for name in overrides):
         raise DescriptorError(
             f"{path}: [compose] overrides must be a list of override names, in the order "
-            f"they are layered, e.g. [\"mariadb\", \"redis\", \"https\"]."
+            f'they are layered, e.g. ["mariadb", "redis", "https"].'
         )
 
     file = section.get("file", DEFAULT_COMPOSE_FILE)
@@ -273,28 +273,28 @@ def _deploy(path: Path, section: object) -> Deploy:
     return Deploy(strategy=str(strategy))
 
 
-def _record(path: Path, section: object) -> RecordSettings:
+def _probe(path: Path, section: object) -> ProbeSettings:
     if not isinstance(section, dict):
-        raise DescriptorError(f"{path}: [record] must be a table.")
-    _reject_unknown(path, "[record]", set(section), {"probe_url", "probe_interval_ms"})
+        raise DescriptorError(f"{path}: [probe] must be a table.")
+    _reject_unknown(path, "[probe]", set(section), {"url", "interval_ms"})
 
-    url = _optional_string(path, "[record]", section, "probe_url")
+    url = _optional_string(path, "[probe]", section, "url")
     if url is not None and not url.startswith(("http://", "https://")):
         raise DescriptorError(
-            f"{path}: [record] probe_url must start with http:// or https://, "
+            f"{path}: [probe] url must start with http:// or https://, "
             f"because it is requested from the host."
         )
-    interval = section.get("probe_interval_ms", RecordSettings().probe_interval_ms)
+    interval = section.get("interval_ms", ProbeSettings().interval_ms)
     if (
         not isinstance(interval, int)
         or isinstance(interval, bool)
         or interval < MIN_PROBE_INTERVAL_MS
     ):
         raise DescriptorError(
-            f"{path}: [record] probe_interval_ms must be a whole number of milliseconds, "
+            f"{path}: [probe] interval_ms must be a whole number of milliseconds, "
             f"at least {MIN_PROBE_INTERVAL_MS}."
         )
-    return RecordSettings(probe_url=url, probe_interval_ms=interval)
+    return ProbeSettings(url=url, interval_ms=interval)
 
 
 def _secret_mechanism(path: Path, section: object) -> str:

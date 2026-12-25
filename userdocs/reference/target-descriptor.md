@@ -104,24 +104,29 @@ Before you choose `hot-swap`, check these four points:
 
 A first deploy, or a stack that is not running, always uses `recreate`.
 
-### `[record]`
+### What `reconcile` prints when it finishes
 
-Every `reconcile` run that changes the stack ends with one line on stdout, `reconcile result` followed by
-JSON. It says whether the converge used `recreate` or `hot-swap`, whether `bench migrate` ran
-and for how long, which tables Frappe touched, and how long each step took. Under the timer, the line
-is in the journal:
+Every `reconcile` run that changes the stack ends with one line on stdout: `reconcile result`
+followed by JSON. It says whether the converge used `recreate` or `hot-swap`, whether
+`bench migrate` ran and for how long, which tables Frappe touched, and how long each step took.
+Under the timer, the line is in the journal:
 
 ```bash
 journalctl -u cairn-reconcile.service | grep 'reconcile result'
 ```
 
+A converge that finds nothing to change prints no reconcile result. It has no settings of its own.
+
+### `[probe]`
+
+Optional. Watches a URL while `reconcile` runs, so the reconcile result can say what your users saw.
+
 | Key | Required | Meaning |
 | --- | --- | --- |
-| `probe_url` | no | A URL `reconcile` requests from the host, at a fixed interval, for the whole converge. The reconcile result then says how many requests failed, the median, 95th percentile and slowest response, and the longest run of failures in seconds. Point it at the site's public address, so the requests pass through the same proxy your users do. Absent means nothing is probed. |
-| `probe_interval_ms` | no | Milliseconds between probe requests. Defaults to 500; at least 100. |
+| `url` | no | A URL `reconcile` requests from the host, at a fixed interval, for the whole converge. The reconcile result then says how many requests failed, the median, 95th percentile and slowest response, and the longest run of failures in seconds. Point it at the site's public address, so the requests pass through the same proxy your users do. Absent means nothing is probed. |
+| `interval_ms` | no | Milliseconds between probe requests. Defaults to 500; at least 100. |
 
-The probe and the reconcile result never change what a converge does. A converge that finds nothing to
-change prints no reconcile result.
+The probe never changes what a converge does.
 
 ### `[secrets]`
 
@@ -132,5 +137,5 @@ change prints no reconcile result.
 Any key outside this set fails to parse, naming the bad key, rather than being silently
 ignored.
 
-*`[deploy] strategy = "hot-swap"` and `[record]` are unit-tested only. Neither has been run
+*`[deploy] strategy = "hot-swap"` and `[probe]` are unit-tested only. Neither has been run
 against a live target.*

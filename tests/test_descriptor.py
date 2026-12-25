@@ -243,11 +243,11 @@ def test_an_unknown_deploy_key_is_refused(tmp_path):
 # --- reconcile result (BR-DEPLOY-026, ADR-082) ---------------------------------
 
 
-def test_the_record_probes_nothing_by_default(tmp_path):
+def test_nothing_is_probed_by_default(tmp_path):
     loaded = descriptor.load(_write(tmp_path, MINIMAL))
 
-    assert loaded.record.probe_url is None
-    assert loaded.record.probe_interval_ms == 500
+    assert loaded.probe.url is None
+    assert loaded.probe.interval_ms == 500
 
 
 def test_a_probe_url_and_interval_are_read(tmp_path):
@@ -255,26 +255,26 @@ def test_a_probe_url_and_interval_are_read(tmp_path):
         _write(
             tmp_path,
             MINIMAL
-            + '[record]\nprobe_url = "https://erp.example.com/api/method/ping"\n'
-            + "probe_interval_ms = 250\n",
+            + '[probe]\nurl = "https://erp.example.com/api/method/ping"\n'
+            + "interval_ms = 250\n",
         )
     )
 
-    assert loaded.record.probe_url == "https://erp.example.com/api/method/ping"
-    assert loaded.record.probe_interval_ms == 250
+    assert loaded.probe.url == "https://erp.example.com/api/method/ping"
+    assert loaded.probe.interval_ms == 250
 
 
 def test_a_probe_url_must_be_http(tmp_path):
     with pytest.raises(DescriptorError, match="http:// or https://"):
-        descriptor.load(_write(tmp_path, MINIMAL + '[record]\nprobe_url = "erp.example.com"\n'))
+        descriptor.load(_write(tmp_path, MINIMAL + '[probe]\nurl = "erp.example.com"\n'))
 
 
 @pytest.mark.parametrize("interval", ["50", "0", "true", '"500"'])
 def test_a_probe_interval_below_the_floor_or_not_a_number_is_refused(tmp_path, interval):
     with pytest.raises(DescriptorError, match="at least 100"):
-        descriptor.load(_write(tmp_path, MINIMAL + f"[record]\nprobe_interval_ms = {interval}\n"))
+        descriptor.load(_write(tmp_path, MINIMAL + f"[probe]\ninterval_ms = {interval}\n"))
 
 
-def test_an_unknown_record_key_is_refused(tmp_path):
-    with pytest.raises(DescriptorError, match="probe_uri"):
-        descriptor.load(_write(tmp_path, MINIMAL + '[record]\nprobe_uri = "https://x"\n'))
+def test_an_unknown_probe_key_is_refused(tmp_path):
+    with pytest.raises(DescriptorError, match="uri"):
+        descriptor.load(_write(tmp_path, MINIMAL + '[probe]\nuri = "https://x"\n'))
