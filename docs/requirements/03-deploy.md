@@ -223,8 +223,8 @@ that URL's answers during the pass. Both observe only; an error in either is rep
 ignored. *(ADR-082, BR-DEPLOY-019)*
 
 **`BR-DEPLOY-027`** *(back-off after a failed converge; proposed 2026-11-24, accepted 2026-12-25,
-`ADR-083`)* — After a pass fails to converge to a digest, later passes MUST NOT try that same
-digest again until a back-off has passed: 1, 5, 15, then every 60 minutes. A waiting pass
+`ADR-083`)* — After a pass fails to converge to a digest after the image was pulled, later passes MUST NOT
+try that same digest again until a back-off has passed: 1, 5, 15, then every 60 minutes. A waiting pass
 changes nothing and reports *waiting*, with the failure and when it will retry; it is a failure
 for the exit code. A different digest, a converged stack, or `reconcile --retry-now` ends the
 back-off, as does `start` or `restart`. An interrupt is not a failure. The state lives in `/run`,

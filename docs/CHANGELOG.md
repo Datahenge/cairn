@@ -21,6 +21,8 @@ nothing and exits as a failure. A different digest, a converged stack, `reconcil
   after a failed migrate migrates again, because the old image keeps running. The timer's
   interval is set by `setup-timer --interval`, which accepts any time span, so a short one
   retries often. Checked with the test suite's fake compose project, not a live host.
+- A pass that fails to pull the image is not backed off (Brian's decision): pulling does not load
+  the database, and a registry that is briefly down should not slow the deploy that follows.
 - Reimplemented against `version-16`, not merged from #3, which sits on fork changes that are not
   here. `backoff.py` and its tests are Jack's, committed under his name; the integration is new.
 - `userdocs/target/automation.md` said a failed pass was not retried in a loop. It is retried at
