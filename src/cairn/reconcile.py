@@ -44,7 +44,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import hold, registry
+from . import backoff, hold, registry
 from .descriptor import Descriptor
 from .errors import ReconcileError, RegistryError
 from .reconcile_result import Probe, ReconcileResult, parse_tables
@@ -128,6 +128,9 @@ class Outcome:
     #: True when a hold stopped the pass before it began (`BR-DEPLOY-024`). Distinct from both
     #: converged and failed — that third state is the whole reason the hold exists.
     held: bool = False
+    #: True when the desired digest failed recently and is waiting out its back-off
+    #: (`BR-DEPLOY-027`). Nothing was tried.
+    waiting: bool = False
 
 
 @dataclass(frozen=True)
@@ -161,6 +164,7 @@ def run(
     dry_run: bool = False,
     report: Callable[[str], None] = lambda message: None,
     on_reconcile_result: Callable[[str], None] | None = None,
+    retry_now: bool = False,
 ) -> Outcome:
     """Converge the host, or report why it did not (`BR-CLI-008`).
 
@@ -184,7 +188,11 @@ def run(
 
     with _single_flight(dry_run=dry_run):
         return run_locked(
-            descriptor, dry_run=dry_run, report=report, on_reconcile_result=on_reconcile_result
+            descriptor,
+            dry_run=dry_run,
+            report=report,
+            on_reconcile_result=on_reconcile_result,
+            retry_now=retry_now,
         )
 
 
@@ -194,6 +202,7 @@ def run_locked(
     dry_run: bool = False,
     report: Callable[[str], None] = lambda message: None,
     on_reconcile_result: Callable[[str], None] | None = None,
+    retry_now: bool = False,
 ) -> Outcome:
     """A reconcile pass, assuming the caller already holds the lock (`BR-CLI-029`).
 
@@ -204,16 +213,29 @@ def run_locked(
     act, whether it succeeded or failed (`BR-DEPLOY-026`). A converged or dry-run pass hands
     none, and a caller that passes no *on_reconcile_result* gets no reconcile result and no
     probe.
+
+    A digest that failed recently waits out its back-off unless *retry_now* (`BR-DEPLOY-027`).
     """
     state = inspect(descriptor, report=report)
 
     if state.is_converged:
+        backoff.clear()
         mark_owned(descriptor)
         return Outcome(
             converged=True,
             changed=False,
             state=state,
             detail=f"Already running {state.desired_digest}.",
+        )
+
+    failure = None if retry_now else backoff.waiting(state.desired_digest)
+    if failure is not None:
+        return Outcome(
+            converged=False,
+            changed=False,
+            state=state,
+            detail=backoff.describe(failure),
+            waiting=True,
         )
 
     if dry_run:
@@ -233,13 +255,19 @@ def run_locked(
     probe = _start_probe(descriptor, report=report) if on_reconcile_result is not None else None
     try:
         converge(descriptor, state, report=report, reconcile_result=reconcile_result)
+    except Exception as exc:
+        reconcile_result.failed(exc)
+        backoff.record(state.desired_digest, reconcile_result.error or "")
+        raise
     except BaseException as exc:
+        # An interrupt is the operator's act, not a failed converge: no back-off.
         reconcile_result.failed(exc)
         raise
     finally:
         if probe is not None:
             reconcile_result.probe = _stop_probe(probe, report=report)
         _emit(reconcile_result, on_reconcile_result, report=report)
+    backoff.clear()
     mark_owned(descriptor)
     return Outcome(
         converged=True,
