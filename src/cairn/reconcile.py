@@ -44,9 +44,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import hold, reconcile_record, registry
+from . import hold, registry
 from .descriptor import Descriptor
 from .errors import ReconcileError, RegistryError
+from .reconcile_result import Probe, ReconcileResult, parse_tables
 from .tagging import ADOPT_OWNED_TAG
 
 #: Where the single-flight lock lives. ``/run`` is tmpfs, so the lock cannot outlive a boot.
@@ -159,7 +160,7 @@ def run(
     *,
     dry_run: bool = False,
     report: Callable[[str], None] = lambda message: None,
-    on_record: Callable[[str], None] | None = None,
+    on_reconcile_result: Callable[[str], None] | None = None,
 ) -> Outcome:
     """Converge the host, or report why it did not (`BR-CLI-008`).
 
@@ -182,7 +183,9 @@ def run(
         )
 
     with _single_flight(dry_run=dry_run):
-        return run_locked(descriptor, dry_run=dry_run, report=report, on_record=on_record)
+        return run_locked(
+            descriptor, dry_run=dry_run, report=report, on_reconcile_result=on_reconcile_result
+        )
 
 
 def run_locked(
@@ -190,16 +193,17 @@ def run_locked(
     *,
     dry_run: bool = False,
     report: Callable[[str], None] = lambda message: None,
-    on_record: Callable[[str], None] | None = None,
+    on_reconcile_result: Callable[[str], None] | None = None,
 ) -> Outcome:
     """A reconcile pass, assuming the caller already holds the lock (`BR-CLI-029`).
 
     Split out of :func:`run` so a lifecycle verb can take the lock once and perform several
     steps under it. Never acquires the lock itself; calling it unlocked is a caller error.
 
-    A pass that converges hands one reconcile record line to *on_record* as its last act, whether
-    it succeeded or failed (`BR-DEPLOY-026`). A converged or dry-run pass hands none, and a
-    caller that passes no *on_record* gets no record and no probe.
+    A pass that converges hands one reconcile result line to *on_reconcile_result* as its last
+    act, whether it succeeded or failed (`BR-DEPLOY-026`). A converged or dry-run pass hands
+    none, and a caller that passes no *on_reconcile_result* gets no reconcile result and no
+    probe.
     """
     state = inspect(descriptor, report=report)
 
@@ -220,22 +224,22 @@ def run_locked(
             detail=_would_do(state, hot_swap=_will_hot_swap(descriptor, state)),
         )
 
-    record = reconcile_record.Record(
+    reconcile_result = ReconcileResult(
         environment=descriptor.environment,
         replaced=state.running_digest,
         enabled=state.desired_digest,
     )
-    # No printer, no probe: a pass whose record nobody receives should not load the site.
-    probe = _start_probe(descriptor, report=report) if on_record is not None else None
+    # No printer, no probe: a pass whose reconcile result nobody receives should not load the site.
+    probe = _start_probe(descriptor, report=report) if on_reconcile_result is not None else None
     try:
-        converge(descriptor, state, report=report, record=record)
+        converge(descriptor, state, report=report, reconcile_result=reconcile_result)
     except BaseException as exc:
-        record.failed(exc)
+        reconcile_result.failed(exc)
         raise
     finally:
         if probe is not None:
-            record.probe = _stop_probe(probe, report=report)
-        _emit(record, on_record, report=report)
+            reconcile_result.probe = _stop_probe(probe, report=report)
+        _emit(reconcile_result, on_reconcile_result, report=report)
     mark_owned(descriptor)
     return Outcome(
         converged=True,
@@ -272,7 +276,7 @@ def converge(
     state: State,
     *,
     report: Callable[[str], None] = lambda message: None,
-    record: reconcile_record.Record | None = None,
+    reconcile_result: ReconcileResult | None = None,
 ) -> None:
     """Pull, recreate the stack in place, migrate, and verify health (`BR-DEPLOY-003`).
 
@@ -285,30 +289,30 @@ def converge(
     site creation already is (`BR-DEPLOY-007`).
     """
     reference = descriptor.reference
-    record = record if record is not None else reconcile_record.Record()
+    reconcile_result = reconcile_result if reconcile_result is not None else ReconcileResult()
 
     report(f"Pulling {reference}")
-    with record.step("pull"):
+    with reconcile_result.step("pull"):
         _run(["docker", "pull", reference], PULL_TIMEOUT_SECONDS, "pulling the image")
 
     if _will_hot_swap(descriptor, state):
         plan = plan_hot_swap(descriptor, report=report)
         if plan is not None:
-            record.strategy = "hot-swap"
-            hot_swap(descriptor, plan, report=report, record=record)
+            reconcile_result.strategy = "hot-swap"
+            hot_swap(descriptor, plan, report=report, reconcile_result=reconcile_result)
             report("Verifying health")
-            with record.step("health"):
+            with reconcile_result.step("health"):
                 await_health(descriptor, report=report)
             return
-        record.strategy_note = "the app list changed or could not be read"
+        reconcile_result.strategy_note = "the app list changed or could not be read"
     elif descriptor.deploy.hot_swap:
-        record.strategy_note = (
+        reconcile_result.strategy_note = (
             "first deploy" if state.is_first_deploy else "the stack was not running"
         )
-    record.strategy = "recreate"
+    reconcile_result.strategy = "recreate"
 
     report("Starting the stack")
-    with record.step("start"):
+    with reconcile_result.step("start"):
         compose_run(
             descriptor,
             ["up", "-d", "--remove-orphans"],
@@ -319,18 +323,18 @@ def converge(
     # After every image enable, rollback included (BR-DEPLOY-016). Frappe owns the schema;
     # cairn only asks for the migration it already documents as the sole DB touch.
     report(f"Migrating {descriptor.site}")
-    record.migrated = True
-    with record.step("migrate"):
+    reconcile_result.migrated = True
+    with reconcile_result.step("migrate"):
         compose_run(
             descriptor,
             ["exec", "-T", BENCH_SERVICE, "bench", "--site", descriptor.site, "migrate"],
             MIGRATE_TIMEOUT_SECONDS,
             "running bench migrate",
         )
-    record.tables = touched_tables(descriptor)
+    reconcile_result.tables = touched_tables(descriptor)
 
     report("Verifying health")
-    with record.step("health"):
+    with reconcile_result.step("health"):
         await_health(descriptor, report=report)
 
 
@@ -409,7 +413,7 @@ def hot_swap(
     plan: SwapPlan,
     *,
     report: Callable[[str], None] = lambda message: None,
-    record: reconcile_record.Record | None = None,
+    reconcile_result: ReconcileResult | None = None,
 ) -> None:
     """Migrate from the new image, then replace the web tier side by side (`BR-DEPLOY-025`).
 
@@ -432,10 +436,10 @@ def hot_swap(
     migration is not undone.
     """
     site = descriptor.site
-    record = record if record is not None else reconcile_record.Record()
+    reconcile_result = reconcile_result if reconcile_result is not None else ReconcileResult()
 
     report("Running the configurator from the new image")
-    with record.step("configurator"):
+    with reconcile_result.step("configurator"):
         compose_run(
             descriptor,
             ["run", "--rm", "--no-deps", "-T", CONFIGURATOR_SERVICE],
@@ -444,17 +448,17 @@ def hot_swap(
         )
 
     report(f"Migrating {site} from the new image while the running stack keeps serving")
-    record.migrated = True
-    with record.step("migrate"):
+    reconcile_result.migrated = True
+    with reconcile_result.step("migrate"):
         compose_run(
             descriptor,
             ["run", "--rm", "--no-deps", "-T", BENCH_SERVICE, "bench", "--site", site, "migrate"],
             MIGRATE_TIMEOUT_SECONDS,
             "running bench migrate",
         )
-    record.tables = touched_tables(descriptor)
+    reconcile_result.tables = touched_tables(descriptor)
 
-    with record.step("start_new"):
+    with reconcile_result.step("start_new"):
         old: dict[str, list[str]] = {}
         started: list[str] = []
         for service in plan.web:
@@ -505,7 +509,7 @@ def hot_swap(
                     f"applied and is not undone.{logs}"
                 ) from exc
 
-    with record.step("stop_old"):
+    with reconcile_result.step("stop_old"):
         for service in RETIRE_ORDER:
             for cid in old.get(service, []):
                 report(f"Retiring the old {service} ({cid[:12]})")
@@ -532,7 +536,7 @@ def hot_swap(
                         "reloading the frontend",
                     )
 
-    with record.step("workers"):
+    with reconcile_result.step("workers"):
         if plan.others:
             report(f"Recreating {', '.join(plan.others)}")
             compose_run(
@@ -554,13 +558,11 @@ def touched_tables(descriptor: Descriptor) -> list[str] | None:
         descriptor,
         ["exec", "-T", BENCH_SERVICE, "cat", f"sites/{descriptor.site}/touched_tables.json"],
     )
-    return reconcile_record.parse_tables(output)
+    return parse_tables(output)
 
 
-def _start_probe(
-    descriptor: Descriptor, *, report: Callable[[str], None]
-) -> reconcile_record.Probe | None:
-    """Start the reconcile record's probe when the descriptor names a URL (`BR-DEPLOY-026`).
+def _start_probe(descriptor: Descriptor, *, report: Callable[[str], None]) -> Probe | None:
+    """Start the reconcile result's probe when the descriptor names a URL (`BR-DEPLOY-026`).
 
     Observation only: a probe that cannot start is reported, and the pass goes on without it.
     """
@@ -568,15 +570,16 @@ def _start_probe(
     if settings.probe_url is None:
         return None
     try:
-        return reconcile_record.Probe(settings.probe_url, settings.probe_interval_ms).start()
+        return Probe(settings.probe_url, settings.probe_interval_ms).start()
     except Exception as exc:
-        report(f"  could not start the reconcile probe ({exc}); the record will not include it")
+        report(
+            f"  could not start the reconcile probe ({exc}); "
+            f"the reconcile result will not include it"
+        )
         return None
 
 
-def _stop_probe(
-    probe: reconcile_record.Probe, *, report: Callable[[str], None]
-) -> dict[str, float | int] | None:
+def _stop_probe(probe: Probe, *, report: Callable[[str], None]) -> dict[str, float | int] | None:
     try:
         return probe.stop()
     except Exception as exc:
@@ -585,18 +588,18 @@ def _stop_probe(
 
 
 def _emit(
-    record: reconcile_record.Record,
-    on_record: Callable[[str], None] | None,
+    reconcile_result: ReconcileResult,
+    on_reconcile_result: Callable[[str], None] | None,
     *,
     report: Callable[[str], None],
 ) -> None:
-    """Hand the record's line to *on_record*. A failure here never fails the pass."""
-    if on_record is None:
+    """Hand the reconcile result's line to *on_reconcile_result*; a failure never fails the pass."""
+    if on_reconcile_result is None:
         return
     try:
-        on_record(record.line())
+        on_reconcile_result(reconcile_result.line())
     except Exception as exc:
-        report(f"  could not print the reconcile record ({exc})")
+        report(f"  could not print the reconcile result ({exc})")
 
 
 def container_ids(descriptor: Descriptor, service: str) -> list[str]:

@@ -1,6 +1,6 @@
-"""Tests for the reconcile record's summary and line (BR-DEPLOY-026).
+"""Tests for the reconcile result's summary and line (BR-DEPLOY-026).
 
-The probe's one real request goes through `reconcile_record._probe_once`, which every test here
+The probe's one real request goes through `reconcile_result._probe_once`, which every test here
 replaces, so nothing leaves the machine.
 """
 
@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 import time
 
-from cairn import reconcile_record
-from cairn.reconcile_record import Record, Sample, summarize
+from cairn import reconcile_result
+from cairn.reconcile_result import ReconcileResult, Sample, summarize
 
 
 def _samples(pattern, *, every=0.5, seconds=0.1):
@@ -67,18 +67,18 @@ def test_nothing_probed_summarizes_to_zeroes():
     }
 
 
-def test_the_record_is_one_line_of_json_behind_its_marker():
-    record = Record(environment="staging", replaced="sha256:old", enabled="sha256:new")
-    record.strategy = "hot-swap"
-    record.migrated = True
-    record.tables = ["tabItem"]
-    record.steps = {"migrate": 41.2}
+def test_the_reconcile_result_is_one_line_of_json_behind_its_marker():
+    result = ReconcileResult(environment="staging", replaced="sha256:old", enabled="sha256:new")
+    result.strategy = "hot-swap"
+    result.migrated = True
+    result.tables = ["tabItem"]
+    result.steps = {"migrate": 41.2}
 
-    line = record.line()
+    line = result.line()
 
     assert "\n" not in line
-    assert line.startswith("reconcile record {")
-    payload = json.loads(line.removeprefix("reconcile record "))
+    assert line.startswith("reconcile result {")
+    payload = json.loads(line.removeprefix("reconcile result "))
     assert payload["migrate"] == {
         "ran": True,
         "seconds": 41.2,
@@ -89,39 +89,39 @@ def test_the_record_is_one_line_of_json_behind_its_marker():
 
 
 def test_a_long_table_list_is_cut_but_counted():
-    record = Record(migrated=True, tables=[f"tab{i:03}" for i in range(80)])
+    result = ReconcileResult(migrated=True, tables=[f"tab{i:03}" for i in range(80)])
 
-    migrate = record.as_dict()["migrate"]
+    migrate = result.as_dict()["migrate"]
 
     assert migrate["tables_touched"] == 80
-    assert len(migrate["tables"]) == reconcile_record.MAX_TABLES
+    assert len(migrate["tables"]) == reconcile_result.MAX_TABLES
 
 
 def test_a_failure_keeps_only_its_first_line():
-    record = Record()
+    result = ReconcileResult()
 
-    record.failed(RuntimeError("bench migrate failed\nTraceback (most recent call last):"))
+    result.failed(RuntimeError("bench migrate failed\nTraceback (most recent call last):"))
 
-    assert record.outcome == "failed"
-    assert record.error == "bench migrate failed"
+    assert result.outcome == "failed"
+    assert result.error == "bench migrate failed"
 
 
 def test_steps_add_up_under_one_name():
-    record = Record()
+    result = ReconcileResult()
 
-    with record.step("stop_old"):
+    with result.step("stop_old"):
         pass
-    with record.step("stop_old"):
+    with result.step("stop_old"):
         pass
 
-    assert list(record.steps) == ["stop_old"]
+    assert list(result.steps) == ["stop_old"]
 
 
 def test_touched_tables_must_be_a_list_of_names():
-    assert reconcile_record.parse_tables('["tabB", "tabA"]') == ["tabA", "tabB"]
-    assert reconcile_record.parse_tables("not json") is None
-    assert reconcile_record.parse_tables('{"tabA": 1}') is None
-    assert reconcile_record.parse_tables(None) is None
+    assert reconcile_result.parse_tables('["tabB", "tabA"]') == ["tabA", "tabB"]
+    assert reconcile_result.parse_tables("not json") is None
+    assert reconcile_result.parse_tables('{"tabA": 1}') is None
+    assert reconcile_result.parse_tables(None) is None
 
 
 def test_frappes_list_is_kept_as_written_because_a_fragment_can_be_a_real_table():
@@ -129,7 +129,7 @@ def test_frappes_list_is_kept_as_written_because_a_fragment_can_be_a_real_table(
     both a real table and the first word of `tabWorkspace Chart`."""
     text = '["tabWorkspace Chart", "tabWorkspace", "tabHas", "tabHas Role", "tabHas"]'
 
-    assert reconcile_record.parse_tables(text) == [
+    assert reconcile_result.parse_tables(text) == [
         "tabHas",
         "tabHas Role",
         "tabWorkspace",
@@ -139,9 +139,9 @@ def test_frappes_list_is_kept_as_written_because_a_fragment_can_be_a_real_table(
 
 def test_the_probe_samples_until_stopped(monkeypatch):
     answers = iter([True, False, True] + [True] * 1000)
-    monkeypatch.setattr(reconcile_record, "_probe_once", lambda url: next(answers))
+    monkeypatch.setattr(reconcile_result, "_probe_once", lambda url: next(answers))
 
-    probe = reconcile_record.Probe("https://erp.example.com/api/method/ping", 100).start()
+    probe = reconcile_result.Probe("https://erp.example.com/api/method/ping", 100).start()
     time.sleep(0.35)
     summary = probe.stop()
 
@@ -150,11 +150,11 @@ def test_the_probe_samples_until_stopped(monkeypatch):
 
 
 def test_a_refused_connection_is_a_failed_probe_not_an_error():
-    assert reconcile_record._probe_once("http://127.0.0.1:9/") is False
+    assert reconcile_result._probe_once("http://127.0.0.1:9/") is False
 
 
 def test_a_probe_request_that_raises_counts_as_a_failure_and_the_probe_goes_on(monkeypatch):
-    """A cut-off response must not end the probe, or the record would understate the outage."""
+    """A cut-off response must not end the probe, or the reconcile result would understate the outage."""
     calls = iter([RuntimeError("cut off"), True, True])
 
     def flaky(url):
@@ -163,8 +163,8 @@ def test_a_probe_request_that_raises_counts_as_a_failure_and_the_probe_goes_on(m
             raise outcome
         return outcome
 
-    monkeypatch.setattr(reconcile_record, "_probe_once", flaky)
-    probe = reconcile_record.Probe("https://erp.example.com", 100).start()
+    monkeypatch.setattr(reconcile_result, "_probe_once", flaky)
+    probe = reconcile_result.Probe("https://erp.example.com", 100).start()
     deadline = time.monotonic() + 5
     while len(probe.samples) < 3 and time.monotonic() < deadline:
         time.sleep(0.01)
@@ -176,8 +176,8 @@ def test_a_probe_request_that_raises_counts_as_a_failure_and_the_probe_goes_on(m
 
 def test_a_probe_stopped_at_once_still_takes_one_sample(monkeypatch):
     """A pass that fails fast must not report zero requests because the thread never ran."""
-    monkeypatch.setattr(reconcile_record, "_probe_once", lambda url: True)
-    probe = reconcile_record.Probe("https://erp.example.com", 100).start()
+    monkeypatch.setattr(reconcile_result, "_probe_once", lambda url: True)
+    probe = reconcile_result.Probe("https://erp.example.com", 100).start()
 
     assert probe.stop()["requests"] >= 1
 
@@ -188,6 +188,6 @@ def test_an_incomplete_http_response_is_a_failed_request(monkeypatch):
     def cut_off(*args, **kwargs):
         raise http.client.IncompleteRead(b"")
 
-    monkeypatch.setattr(reconcile_record.urllib.request, "urlopen", cut_off)
+    monkeypatch.setattr(reconcile_result.urllib.request, "urlopen", cut_off)
 
-    assert reconcile_record._probe_once("https://erp.example.com") is False
+    assert reconcile_result._probe_once("https://erp.example.com") is False

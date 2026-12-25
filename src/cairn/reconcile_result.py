@@ -1,6 +1,6 @@
-"""The reconcile record: one line per converging pass (`BR-DEPLOY-026`, `ADR-082`).
+"""The reconcile result: one line per converging pass (`BR-DEPLOY-026`, `ADR-082`).
 
-A pass that starts to converge ends by printing ``reconcile record {...}`` to stdout: which
+A pass that starts to converge ends by printing ``reconcile result {...}`` to stdout: which
 strategy it used, whether ``bench migrate`` ran and which tables Frappe touched, how long each
 step took, and, with a probe URL set, what that URL answered while the pass ran. Stdout only
 (`BR-DEPLOY-019`): journald keeps it.
@@ -21,13 +21,13 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 
-#: The prefix that marks the line, so `grep 'reconcile record'` finds one row per deploy.
-MARKER = "reconcile record"
+#: The prefix that marks the line, so `grep 'reconcile result'` finds one row per deploy.
+MARKER = "reconcile result"
 
 #: A probe request that has not answered by then counts as a failure.
 PROBE_REQUEST_TIMEOUT_SECONDS = 10.0
 
-#: The most tables a record lists. A large migrate can write hundreds; the count is kept.
+#: The most tables a reconcile result lists. A large migrate can write hundreds; the count is kept.
 MAX_TABLES = 50
 
 
@@ -41,7 +41,7 @@ class Sample:
 
 
 def summarize(samples: list[Sample]) -> dict[str, float | int]:
-    """Reduce probe samples to the figures the record prints (`BR-DEPLOY-026`).
+    """Reduce probe samples to the figures the reconcile result prints (`BR-DEPLOY-026`).
 
     Response times are over answered requests only: a timeout's duration is the timeout, not
     the site. ``longest_outage_s`` runs from the start of the first failure in a run to the
@@ -136,7 +136,7 @@ class Probe:
 
 
 @dataclass
-class Record:
+class ReconcileResult:
     """What one converging pass did, filled in as it goes (`BR-DEPLOY-026`)."""
 
     environment: str = ""

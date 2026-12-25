@@ -113,7 +113,7 @@ class Deploy:
 
 @dataclass(frozen=True)
 class RecordSettings:
-    """What the reconcile record measures beyond the pass itself (`BR-DEPLOY-026`, `ADR-082`).
+    """What the reconcile result measures beyond the pass itself (`BR-DEPLOY-026`, `ADR-082`).
 
     The record prints on every converging pass whatever this says. A ``probe_url`` adds a
     summary of how that URL answered while the pass ran; without one, nothing is probed.
