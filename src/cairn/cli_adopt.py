@@ -94,7 +94,10 @@ def reconcile_command(
 
         with watch.phase("converge"):
             outcome = reconcile.run(
-                environment, dry_run=dry_run, report=step, on_record=_print_record
+                environment,
+                dry_run=dry_run,
+                report=step,
+                on_reconcile_result=_print_reconcile_result,
             )
 
         if outcome.changed:
@@ -112,8 +115,8 @@ def reconcile_command(
         raise typer.Exit(130) from None
 
 
-def _print_record(line: str) -> None:
-    """Print the reconcile record on stdout, uncoloured, for journald and `jq` (`BR-DEPLOY-026`)."""
+def _print_reconcile_result(line: str) -> None:
+    """Print the reconcile result on stdout, uncoloured, for journald and `jq` (`BR-DEPLOY-026`)."""
     typer.echo(line)
 
 

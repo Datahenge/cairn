@@ -9,28 +9,28 @@ code changes live in git history.
 
 ---
 
-## 2026-12-24 (every converge ends with a reconcile record, `ADR-082`, `BR-DEPLOY-026`)
+## 2026-12-24 (every converge ends with a reconcile result, `ADR-082`, `BR-DEPLOY-026`)
 
 Proposed by Jack O'Regan Kenny in PR #2 (2026-11-24) and accepted by Brian. A converging
-`reconcile` pass ends with one `reconcile record` JSON line on stdout: strategy, whether `bench migrate`
+`reconcile` pass ends with one `reconcile result` JSON line on stdout: strategy, whether `bench migrate`
 ran and which tables Frappe touched, seconds per step, and, with `[record] probe_url` set, a summary of
 what that URL answered during the pass. It observes only. Brian ruled out a shared prefix for
-machine-readable lines, renamed the marker from the proposal's `deploy record` to `reconcile record`
+machine-readable lines, renamed the marker from the proposal's `deploy record` to `reconcile record` and, later the same day, to `reconcile result`
 (the user documentation reserves "deploy" for ordinary English), and deferred the question of
-sending the record to the failure webhook until that webhook exists.
+sending the reconcile result to the failure webhook until that webhook exists.
 
 - Reimplemented against `version-16`, not merged from #2, which sits on fork changes that are not
-  here. `reconcile_record.py` and its tests are Jack's, committed under his name; the integration is
+  here. `reconcile_result.py` and its tests are Jack's, committed under his name; the integration is
   new. Client names and the fork's migrate-skip context are removed from the records.
 - `userdocs/reference/target-descriptor.md` gains a `[record]` section, Jack's text, narrowed to
-  say that only the `reconcile` command prints a record.
-- Names settled before release, at Brian's request after a review of confusing terms: the record
-  says `strategy` (as the descriptor does) instead of `path`, `tables_touched` instead of
+  say that only the `reconcile` command prints a reconcile result.
+- Names settled before release, at Brian's request after a review of confusing terms: the reconcile
+  result says `strategy` (as the descriptor does) instead of `path`, `tables_touched` instead of
   `tables_written` (Frappe's own word is "touched", and its list can include name fragments such as
   `tabHas`), and the steps `start_new` and `stop_old` instead of `web` and `retire` (`cairn-build
-  retire` means something else). The settings class is `RecordSettings`, since `Record` is the data
+  retire` means something else). The settings class is `RecordSettings`, since `ReconcileResult` is the data
   of one pass. The `[record]` keys `probe_url` and `probe_interval_ms` stay.
-- Two fixes to `reconcile_record.py`, found in review and committed separately from Jack's file: a
+- Two fixes to `reconcile_result.py`, found in review and committed separately from Jack's file: a
   probe request that raises (a cut-off response during a proxy reload) now counts as a failed
   sample instead of ending the probe thread, and the probe always takes one sample. A pass
   with no printer starts no probe.
@@ -164,7 +164,7 @@ hot swap itself.
 ## 2026-12-24 (ADR renumbering to avoid a collision with open pull requests)
 
 Open pull requests #2 to #5 on `version-16` (a downstream team's branches, none merged) use
-`ADR-082`, `ADR-083` and `ADR-084` for the reconcile record, the retry back-off and the
+`ADR-082`, `ADR-083` and `ADR-084` for the reconcile result, the retry back-off and the
 migrate-only-what-changed decisions. This branch had already used `ADR-082` and `ADR-083`.
 Brian chose to move this branch's two ADRs rather than ask the PR author to renumber.
 

@@ -215,9 +215,9 @@ anonymous volumes, because the image declares a `logs` volume and a plain remova
 behind per container, per deploy. It MUST NOT remove a named volume or a bind mount.
 *(ADR-014, ADR-025, ADR-081)*
 
-**`BR-DEPLOY-026`** *(reconcile record; proposed 2026-11-24, accepted 2026-12-24, `ADR-082`)* — A
+**`BR-DEPLOY-026`** *(reconcile result; proposed 2026-11-24, accepted 2026-12-24, `ADR-082`)* — A
 `reconcile` pass that starts to converge MUST end, on success or failure, by printing one
-`reconcile record` JSON line to stdout: digests, outcome, strategy, whether `bench migrate` ran and
+`reconcile result` JSON line to stdout: digests, outcome, strategy, whether `bench migrate` ran and
 which tables Frappe touched, and seconds per step. With `[record] probe_url` set it MUST add a summary of
 that URL's answers during the pass. Both observe only; an error in either is reported and
 ignored. *(ADR-082, BR-DEPLOY-019)*

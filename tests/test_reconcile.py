@@ -922,13 +922,13 @@ def test_capture_replaces_bytes_that_are_not_utf8(monkeypatch):
     assert seen["stderr"] == subprocess.STDOUT
 
 
-# --- the reconcile record (BR-DEPLOY-026) --------------------------------------
+# --- the reconcile result (BR-DEPLOY-026) --------------------------------------
 
 
-def _record_of(lines):
+def _result_of(lines):
     assert len(lines) == 1, lines
     marker, _, payload = lines[0].partition(" {")
-    assert marker == "reconcile record"
+    assert marker == "reconcile result"
     return json.loads("{" + payload)
 
 
@@ -945,62 +945,64 @@ def _with_touched_tables(stack, monkeypatch, tables):
     monkeypatch.setattr(reconcile, "_capture", capture)
 
 
-def test_a_hot_swap_records_its_path_migrate_and_tables(stack, monkeypatch):
+def test_a_hot_swap_reconcile_result_names_its_strategy_migrate_and_tables(stack, monkeypatch):
     """BR-DEPLOY-026: one line, naming the strategy, the migrate and the tables Frappe touched."""
     _with_touched_tables(stack, monkeypatch, ["tabItem", "tabBOM"])
     lines: list[str] = []
 
-    reconcile.run(_hot_swap_descriptor(), on_record=lines.append)
+    reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
 
-    record = _record_of(lines)
-    assert record["outcome"] == "ok"
-    assert record["strategy"] == "hot-swap"
-    assert record["from"] == OTHER and record["to"] == DESIRED
-    assert record["migrate"]["ran"] is True
-    assert record["migrate"]["tables"] == ["tabBOM", "tabItem"]
-    assert record["migrate"]["tables_touched"] == 2
+    result = _result_of(lines)
+    assert result["outcome"] == "ok"
+    assert result["strategy"] == "hot-swap"
+    assert result["from"] == OTHER and result["to"] == DESIRED
+    assert result["migrate"]["ran"] is True
+    assert result["migrate"]["tables"] == ["tabBOM", "tabItem"]
+    assert result["migrate"]["tables_touched"] == 2
     assert {"pull", "configurator", "migrate", "start_new", "stop_old", "workers", "health"} <= set(
-        record["steps"]
+        result["steps"]
     )
-    assert "probe" not in record
+    assert "probe" not in result
 
 
-def test_a_recreate_pass_records_its_path_and_steps(converging, commands, monkeypatch):
+def test_a_recreate_pass_reconcile_result_names_its_strategy_and_steps(
+    converging, commands, monkeypatch
+):
     monkeypatch.setattr(reconcile, "_capture", lambda command, **kwargs: None)
     lines: list[str] = []
 
-    reconcile.run(_descriptor(), on_record=lines.append)
+    reconcile.run(_descriptor(), on_reconcile_result=lines.append)
 
-    record = _record_of(lines)
-    assert record["strategy"] == "recreate"
-    assert "strategy_note" not in record
-    assert {"pull", "start", "migrate", "health"} <= set(record["steps"])
-    assert record["migrate"]["ran"] is True
+    result = _result_of(lines)
+    assert result["strategy"] == "recreate"
+    assert "strategy_note" not in result
+    assert {"pull", "start", "migrate", "health"} <= set(result["steps"])
+    assert result["migrate"]["ran"] is True
 
 
-def test_a_hot_swap_that_falls_back_records_why(stack):
+def test_a_hot_swap_that_falls_back_says_why_in_its_reconcile_result(stack):
     stack.new_apps = "frappe\nerpnext\nhrms\n"
     lines: list[str] = []
 
-    reconcile.run(_hot_swap_descriptor(), on_record=lines.append)
+    reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
 
-    record = _record_of(lines)
-    assert record["strategy"] == "recreate"
-    assert "app list changed" in record["strategy_note"]
+    result = _result_of(lines)
+    assert result["strategy"] == "recreate"
+    assert "app list changed" in result["strategy_note"]
 
 
 def test_a_missing_touched_tables_file_is_left_out_not_an_error(stack):
-    """The fake stack answers nothing for the file: the record just has no table list."""
+    """The fake stack answers nothing for the file: the reconcile result just has no table list."""
     lines: list[str] = []
 
-    reconcile.run(_hot_swap_descriptor(), on_record=lines.append)
+    reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
 
-    migrate = _record_of(lines)["migrate"]
+    migrate = _result_of(lines)["migrate"]
     assert migrate["ran"] is True
     assert "tables" not in migrate
 
 
-def test_a_failed_pass_still_prints_its_record(stack, monkeypatch):
+def test_a_failed_pass_still_prints_its_reconcile_result(stack, monkeypatch):
     """BR-DEPLOY-018 halts the pass; BR-DEPLOY-026 still reports what it saw."""
     stack.ready = False
     stack.logs["new-backend"] = "Traceback\nSECRET-LOOKING-LOG-LINE"
@@ -1008,15 +1010,15 @@ def test_a_failed_pass_still_prints_its_record(stack, monkeypatch):
     lines: list[str] = []
 
     with pytest.raises(ReconcileError):
-        reconcile.run(_hot_swap_descriptor(), on_record=lines.append)
+        reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
 
-    record = _record_of(lines)
-    assert record["outcome"] == "failed"
-    assert "still serving the old code" in record["error"]
-    assert "\n" not in record["error"]
+    result = _result_of(lines)
+    assert result["outcome"] == "failed"
+    assert "still serving the old code" in result["error"]
+    assert "\n" not in result["error"]
 
 
-def test_a_failed_candidates_log_never_enters_the_record(stack, monkeypatch):
+def test_a_failed_candidates_log_never_enters_the_reconcile_result(stack, monkeypatch):
     """BR-DEPLOY-026: the error is the first line only, so the log tail stays on stderr."""
     stack.ready = False
     stack.logs["new-backend"] = "Traceback\nSECRET-LOOKING-LOG-LINE"
@@ -1024,37 +1026,37 @@ def test_a_failed_candidates_log_never_enters_the_record(stack, monkeypatch):
     lines: list[str] = []
 
     with pytest.raises(ReconcileError) as failure:
-        reconcile.run(_hot_swap_descriptor(), on_record=lines.append)
+        reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
 
     assert "SECRET-LOOKING-LOG-LINE" in str(failure.value)
     assert "SECRET-LOOKING-LOG-LINE" not in lines[0]
 
 
-def test_a_converged_pass_prints_no_record(monkeypatch, commands):
+def test_a_converged_pass_prints_no_reconcile_result(monkeypatch, commands):
     monkeypatch.setattr(registry, "digest_of", lambda ref: DESIRED)
     monkeypatch.setattr(reconcile, "running_digest", lambda desc: DESIRED)
     monkeypatch.setattr(reconcile, "stack_is_up", lambda desc: True)
     monkeypatch.setattr(reconcile, "_single_flight", _no_lock)
     lines: list[str] = []
 
-    reconcile.run(_descriptor(), on_record=lines.append)
+    reconcile.run(_descriptor(), on_reconcile_result=lines.append)
 
     assert lines == []
 
 
-def test_a_dry_run_prints_no_record(converging, commands):
+def test_a_dry_run_prints_no_reconcile_result(converging, commands):
     lines: list[str] = []
 
-    reconcile.run(_descriptor(), dry_run=True, on_record=lines.append)
+    reconcile.run(_descriptor(), dry_run=True, on_reconcile_result=lines.append)
 
     assert lines == []
 
 
-def test_the_probe_summary_joins_the_record(stack, monkeypatch):
-    """BR-DEPLOY-026: with a probe URL, the record says what that URL answered."""
-    from cairn import reconcile_record
+def test_the_probe_summary_joins_the_reconcile_result(stack, monkeypatch):
+    """BR-DEPLOY-026: with a probe URL, the reconcile result says what that URL answered."""
+    from cairn import reconcile_result
 
-    monkeypatch.setattr(reconcile_record, "_probe_once", lambda url: True)
+    monkeypatch.setattr(reconcile_result, "_probe_once", lambda url: True)
     lines: list[str] = []
 
     reconcile.run(
@@ -1063,27 +1065,27 @@ def test_the_probe_summary_joins_the_record(stack, monkeypatch):
                 probe_url="https://erp.example.com/api/method/ping", probe_interval_ms=100
             )
         ),
-        on_record=lines.append,
+        on_reconcile_result=lines.append,
     )
 
-    probe = _record_of(lines)["probe"]
+    probe = _result_of(lines)["probe"]
     assert probe["requests"] >= 1
     assert probe["failed"] == 0
 
 
-def test_a_record_that_cannot_print_never_fails_the_pass(stack):
+def test_a_reconcile_result_that_cannot_print_never_fails_the_pass(stack):
     """BR-DEPLOY-026: observation only."""
 
     def broken(line):
         raise OSError("stdout closed")
 
-    outcome = reconcile.run(_hot_swap_descriptor(), on_record=broken)
+    outcome = reconcile.run(_hot_swap_descriptor(), on_reconcile_result=broken)
 
     assert outcome.converged is True
 
 
 def test_no_printer_means_no_probe(stack, monkeypatch):
-    """`start` and `restart` pass no printer: they must not load the site for a record
+    """`start` and `restart` pass no printer: they must not load the site for a reconcile result
     nobody receives."""
     started = []
     monkeypatch.setattr(reconcile, "_start_probe", lambda desc, report: started.append(1))
