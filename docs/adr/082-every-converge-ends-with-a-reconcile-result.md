@@ -7,7 +7,7 @@ purpose: ADR-082 — every converge prints one machine-readable reconcile result
 # ADR-082 — Every converge ends with a reconcile result
 
 **Proposed:** 2026-11-24 by Jack O'Regan Kenny, as pull request #2. **Decided:** 2026-12-24
-(Brian accepted it, ruled out a shared prefix, renamed the marker from `deploy record` to `reconcile record` and then to `reconcile result`, and deferred the webhook question).
+(Brian accepted it, ruled out a shared prefix, and deferred the webhook question).
 
 **Adds:** `BR-DEPLOY-026`. **Relates to:** `ADR-026`, `ADR-081`, `BR-DEPLOY-019`.
 
@@ -41,9 +41,7 @@ or failed. One JSON object on one line, so `journalctl -u cairn-reconcile.servic
 - `probe`, when configured (below).
 
 **An optional probe that sees what users see.** A new optional `[probe]` table takes
-`url` and `interval_ms` (default 500, minimum 100). Jack's proposal named the table `[record]` and
-the keys `probe_url` and `probe_interval_ms`; Brian found that name made no sense for two keys that
-only configure the probe. With a URL set, a background
+`url` and `interval_ms` (default 500, minimum 100). With a URL set, a background
 thread requests it from the host for the length of the pass: one request at a time, a
 10 second timeout, any 2xx or 3xx counted as an answer. The summary holds `requests`,
 `failed`, `p50_ms`, `p95_ms`, `max_ms` over answered requests, and `longest_outage_s`, the
@@ -62,10 +60,9 @@ history kept by cairn (`ADR-026`).
 ## Answers to the two open points (Brian, 2026-12-24)
 
 - **The marker.** No shared prefix: nothing else prints a machine-readable line yet, so a prefix
-  would be designed for lines that do not exist. The proposal's marker was `deploy record`. Brian
-  renamed it to `reconcile record` the same day, because the user documentation reserves "deploy"
-  for ordinary English and calls what cairn does "converge" or "reconcile". Later that day he chose
-  `reconcile result`.
+  would be designed for lines that do not exist. The marker is `reconcile result`: the user
+  documentation reserves "deploy" for ordinary English and calls what cairn does "converge" or
+  "reconcile".
 - **The webhook.** The reconcile result does not go to the failure webhook (`BR-DEPLOY-020`). That
   webhook is not built, and sending a reconcile result off the host is a decision for when it is.
 
