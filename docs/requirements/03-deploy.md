@@ -231,14 +231,16 @@ back-off, as does `start` or `restart`. An interrupt is not a failure. The state
 so a reboot clears it. *(ADR-025, ADR-083)*
 
 **`BR-DEPLOY-028`** *(fixture sync skipped when unchanged; proposed 2026-12-25, accepted
-2026-12-25, `ADR-084`)* — When the running and the new image can both be listed, at least one of
-them has a fixture file, no file under any app's `fixtures/` folder was added, changed or deleted,
-and the `frappe` app's version is unchanged, `reconcile` MUST run `bench migrate --skip-fixtures`
-in place of `bench migrate`, on the recreate path and on the hot swap alike. In every other case it
-MUST run `bench migrate`. It MUST say each time that it left the fixtures out, and the reconcile
-result MUST record it. Patches, the schema sync, customizations and the `after_migrate` hooks MUST
-still run. `[deploy] fixture_sync = "always"` MUST restore the full migrate.
-*(ADR-084, BR-DEPLOY-016, BR-DEPLOY-026)*
+2026-12-25, `ADR-084`)* — When the new image can be listed, has at least one fixture file, and the
+fingerprint of its fixture files and Frappe's version is the one that the last successful migrate
+finished with, `reconcile` MUST run `bench migrate --skip-fixtures` in place of `bench migrate`,
+on the recreate path and on the hot swap alike. In every other case it MUST run `bench migrate`.
+It MUST forget the fingerprint before each migrate and remember it only after one succeeds. It
+MUST say each time that it left the fixtures out, and that it could not read the listing; a dry
+run, which pulls nothing and changes nothing, need not. The reconcile result MUST record the
+skip. Patches, the schema sync, customizations and the `after_migrate` hooks MUST still run.
+`[deploy] fixture_sync = "always"` MUST restore the full migrate. *(ADR-084, BR-DEPLOY-016,
+BR-DEPLOY-026)*
 
 **`BR-DEPLOY-017`** — cairn MUST verify the stack reaches a **healthy** state (frappe_docker
 health + the site responds) within a configurable **timeout** before recording success.

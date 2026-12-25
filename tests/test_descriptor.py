@@ -295,4 +295,3 @@ def test_the_fixture_sync_can_be_set_to_always(tmp_path):
 def test_an_unknown_fixture_sync_mode_is_refused(tmp_path):
     with pytest.raises(DescriptorError, match="fixture_sync"):
         descriptor.load(_write(tmp_path, MINIMAL + '[deploy]\nfixture_sync = "never"\n'))
-
