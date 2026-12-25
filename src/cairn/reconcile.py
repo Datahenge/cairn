@@ -219,7 +219,8 @@ def run_locked(
     state = inspect(descriptor, report=report)
 
     if state.is_converged:
-        backoff.clear()
+        if not dry_run:
+            backoff.clear()
         mark_owned(descriptor)
         return Outcome(
             converged=True,

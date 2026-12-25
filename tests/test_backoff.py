@@ -78,3 +78,29 @@ def test_the_waiting_message_says_what_failed_and_how_to_go_on():
     assert "Failed while running bench migrate" in message
     assert "once" in message
     assert "--retry-now" in message
+
+
+def test_a_state_file_with_a_non_finite_number_means_no_wait(tmp_path):
+    """A damaged entry must never fail a pass, or hold a digest back for ever."""
+    path = tmp_path / "failed-digest"
+    for text in (
+        '{"digest": "d", "failed_at": 1, "attempts": Infinity}',
+        '{"digest": "d", "failed_at": Infinity, "attempts": 1}',
+        '{"digest": "d", "failed_at": NaN, "attempts": 1}',
+    ):
+        path.write_text(text, encoding="utf-8")
+
+        assert backoff.read(path) is None
+        assert backoff.waiting("d", now=T0, path=path) is None
+
+
+def test_a_clock_that_stepped_back_does_not_lengthen_the_wait(tmp_path):
+    """The failure is stamped in the future of a corrected clock: count from now instead."""
+    path = tmp_path / "failed-digest"
+    backoff.remember_failure(DIGEST, "migrate failed", now=T0 + 3600, path=path)
+
+    waiting = backoff.waiting(DIGEST, now=T0, path=path)
+
+    assert waiting is not None
+    assert waiting.retry_at == T0 + 60  # the 1 minute wait, from now
+    assert backoff.waiting(DIGEST, now=T0 + 61, path=path) is None

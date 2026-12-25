@@ -1201,3 +1201,18 @@ def test_after_a_failed_migrate_only_the_first_pass_migrates(stack, monkeypatch)
         migrates.append(sum(1 for command in stack.run if "migrate" in command) - before)
 
     assert migrates == [1, 0, 0]
+
+
+def test_a_dry_run_leaves_a_remembered_failure_alone(monkeypatch, commands):
+    """A dry run changes nothing, and it holds no lock, so it must not delete the state."""
+    from cairn import backoff
+
+    monkeypatch.setattr(registry, "digest_of", lambda ref: DESIRED)
+    monkeypatch.setattr(reconcile, "running_digest", lambda desc: DESIRED)
+    monkeypatch.setattr(reconcile, "stack_is_up", lambda desc: True)
+    monkeypatch.setattr(reconcile, "_single_flight", _no_lock)
+    backoff.remember_failure(DESIRED, "migrate failed")
+
+    reconcile.run(_descriptor(), dry_run=True)
+
+    assert backoff.read() is not None
