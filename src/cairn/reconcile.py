@@ -258,7 +258,10 @@ def run_locked(
         converge(descriptor, state, report=report, reconcile_result=reconcile_result)
     except Exception as exc:
         reconcile_result.failed(exc)
-        backoff.remember_failure(state.desired_digest, reconcile_result.error or "")
+        # A failed pull does not load the database, and a registry that is briefly down should
+        # not slow the deploy that follows it, so only failures after the pull back off.
+        if reconcile_result.pulled:
+            backoff.remember_failure(state.desired_digest, reconcile_result.error or "")
         raise
     except BaseException as exc:
         # An interrupt is the operator's act, not a failed converge: no back-off.
@@ -323,6 +326,7 @@ def converge(
     report(f"Pulling {reference}")
     with reconcile_result.step("pull"):
         _run(["docker", "pull", reference], PULL_TIMEOUT_SECONDS, "pulling the image")
+    reconcile_result.pulled = True
 
     if _will_hot_swap(descriptor, state):
         plan = plan_hot_swap(descriptor, report=report)

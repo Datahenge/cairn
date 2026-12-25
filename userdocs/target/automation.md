@@ -44,7 +44,8 @@ to has changed since the last pass — the common case under a 5-minute poll, si
 land between deploys. `Type=oneshot` with no `Restart=` means a failed pass is left failed and
 visible in `systemctl status` and the journal.
 
-When a converge fails, later passes do not try that same image again straight away. They wait
+When a converge fails after the image was pulled, later passes do not try that same image again
+straight away. A failed pull is retried at the interval, as before. They wait
 1 minute after the first failure, then 5, then 15, then 60 minutes after each one after that.
 A waiting pass changes nothing, says in the journal what failed and when it will try again, and
 exits as a failure. Pushing a different image ends the wait at once. Once you have fixed a

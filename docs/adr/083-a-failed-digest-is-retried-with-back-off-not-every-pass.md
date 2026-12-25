@@ -59,6 +59,12 @@ start to converge.
 
 **An interrupt is not a failure.** Stopping a pass with Ctrl-C starts no back-off.
 
+**A failed pull is not backed off** (Brian, 2026-12-25). Pulling an image does not load the
+database, so it is not what the back-off protects, and a registry that is briefly down would
+otherwise slow the deploy that follows it by up to an hour. A pass that fails before the image is
+pulled is retried at the timer's interval. Failures after the pull (the configurator, the migrate,
+starting the stack, health) back off.
+
 ## What it does not do
 
 - **No rollback.** The old code keeps serving exactly as `ADR-025` leaves it.

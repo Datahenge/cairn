@@ -147,6 +147,9 @@ class ReconcileResult:
     strategy: str | None = None
     strategy_note: str | None = None
     tables: list[str] | None = None
+    #: Whether the image was pulled. Not printed: the back-off reads it, because a failed pull
+    #: does not load the database and is retried at the timer's interval (`BR-DEPLOY-027`).
+    pulled: bool = False
     steps: dict[str, float] = field(default_factory=dict)
     probe: dict[str, float | int] | None = None
 

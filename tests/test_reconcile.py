@@ -1216,3 +1216,29 @@ def test_a_dry_run_leaves_a_remembered_failure_alone(monkeypatch, commands):
     reconcile.run(_descriptor(), dry_run=True)
 
     assert backoff.read() is not None
+
+
+def test_a_failed_pull_is_retried_at_the_normal_interval(stack, monkeypatch):
+    """BR-DEPLOY-027: a registry that is briefly down must not slow the deploy that follows."""
+    from cairn import backoff
+
+    original = stack.try_
+
+    def pull_fails(command, timeout, *, env_overrides=None):
+        result = original(command, timeout, env_overrides=env_overrides)
+        if command[:2] == ["docker", "pull"]:
+            return subprocess.CompletedProcess(command, 1)
+        return result
+
+    monkeypatch.setattr(reconcile, "_try", pull_fails)
+    with pytest.raises(ReconcileError):
+        reconcile.run(_hot_swap_descriptor())
+    assert backoff.read() is None
+
+    stack.run.clear()
+    monkeypatch.setattr(reconcile, "_try", original)
+
+    outcome = reconcile.run(_hot_swap_descriptor())
+
+    assert outcome.waiting is False
+    assert outcome.converged is True
