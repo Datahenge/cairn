@@ -55,8 +55,8 @@ so the gap that stopped the earlier proposal does not arise: only the step that 
 unchanged fixture files is left out.
 
 **Why the baseline is the last migrate, not the running image** *(a correction after Brian's
-acceptance: the first version compared the two images, and a review of it found the flaw; it
-awaits Brian's confirmation).* The running image can hold fixtures the database never received.
+first acceptance: the first version compared the two images, and a review of it found the flaw;
+Brian confirmed the new baseline on 2026-12-25).* The running image can hold fixtures the database never received.
 Image B's migrate fails before the fixture step, B is running, and image C has B's fixtures: B
 and C compare equal, the sync is skipped, and B's fixtures are never imported. A fingerprint that
 is cleared before a migrate and written only after one succeeds cannot be wrong that way: a
@@ -79,8 +79,8 @@ teach operators to ignore warnings. A pass that has no fixture files at all prin
 because there is nothing to skip.
 
 **An escape hatch** (Brian, 2026-12-25). A descriptor key, `[deploy] fixture_sync`, is
-`"when-changed"` by default and `"always"` for today's behavior. The key name is Claude's choice
-and awaits Brian's eye. The default changes what a deploy does, so an operator can keep the old
+`"when-changed"` by default and `"always"` for today's behavior. Brian approved
+the key name. The default changes what a deploy does, so an operator can keep the old
 behavior.
 
 **The user documentation says what changes.** When fixtures are skipped, a fixture record that
@@ -127,7 +127,9 @@ migrate is worth looking at again.
 1. **Both strategies.**
 2. **Comparing Frappe's version is enough** to say its import code is unchanged.
 3. **A note,** not a WARNING, when the fixtures are skipped (Claude's recommendation, taken).
-4. **An escape hatch,** included (its name is Claude's choice, awaiting Brian).
+4. **An escape hatch,** included. Brian approved its name, `fixture_sync`.
 5. **Proceed now,** without the measurement.
+6. **The new baseline** (what the last successful migrate finished with, not the running
+   image), after the review's finding.
 
 *(BR-DEPLOY-016, BR-DEPLOY-025, BR-DEPLOY-026, BR-DEPLOY-028)*
