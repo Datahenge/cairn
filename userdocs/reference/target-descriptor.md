@@ -84,6 +84,7 @@ hand you something `reconcile` would go on to reject.
 | Key | Required | Meaning |
 | --- | --- | --- |
 | `strategy` | no | How `reconcile` replaces a running stack: `"recreate"` (default) or `"hot-swap"`. |
+| `fixture_sync` | no | Whether `bench migrate` may leave out Frappe's fixture sync when no fixture file changed: `"when-changed"` (default) or `"always"`. |
 
 With `recreate`, `reconcile` runs `docker compose up -d`, then `bench migrate` in the new
 `backend`. The site is down while the new containers start.
@@ -103,6 +104,16 @@ Before you choose `hot-swap`, check these four points:
   page loaded in that window can fail to load its bundles until it is refreshed.
 
 A first deploy, or a stack that is not running, always uses `recreate`.
+
+With `fixture_sync = "when-changed"`, `reconcile` compares the running image with the new one.
+If no file in any app's `fixtures` folder differs and Frappe's version is the same, it runs
+`bench migrate --skip-fixtures`. The patches, the schema sync, customizations and the
+`after_migrate` hooks still run. Each time it leaves the fixtures out, `reconcile` says so. A
+site with many fixtures saves the time Frappe would spend importing them again.
+
+Skipping the sync changes one thing: a fixture record that someone edited in the Desk is no
+longer overwritten by the next deploy. Set `fixture_sync = "always"` to run the full migrate
+every time, as before.
 
 ### What `reconcile` prints when it finishes
 
@@ -137,5 +148,5 @@ The probe never changes what a converge does.
 Any key outside this set fails to parse, naming the bad key, rather than being silently
 ignored.
 
-*`[deploy] strategy = "hot-swap"` and `[probe]` are unit-tested only. Neither has been run
-against a live target.*
+*`[deploy] strategy = "hot-swap"`, `[deploy] fixture_sync` and `[probe]` are unit-tested only. None
+has been run against a live target.*

@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import backoff, hold, registry
-from .descriptor import Descriptor
+from .descriptor import FIXTURE_SYNC_ALWAYS, Descriptor
 from .errors import ReconcileError, RegistryError
 from .reconcile_result import Probe, ReconcileResult, parse_tables
 from .tagging import ADOPT_OWNED_TAG
@@ -82,6 +82,19 @@ CONFIGURATOR_SERVICE = "configurator"
 
 #: Where frappe_docker's image keeps the bench's apps, for comparing two images' app lists.
 APPS_DIRECTORY = "/home/frappe/frappe-bench/apps"
+
+#: Lists what `bench migrate`'s fixture sync reads, so two images can be compared
+#: (`BR-DEPLOY-028`, `ADR-084`): a `sha256  path` line for each JSON file in the `fixtures/` folder
+#: of each app's package (the folder holding `hooks.py`), which is all Frappe's fixture sync
+#: imports, then Frappe's own version line.
+FIXTURE_LISTING_SCRIPT = (
+    f"cd {APPS_DIRECTORY} && for d in $(dirname */*/hooks.py | LC_ALL=C sort); do "
+    'for f in "$d"/fixtures/*.json; do [ -f "$f" ] && sha256sum "$f"; done; done; '
+    "grep -m1 '^__version__' frappe/frappe/__init__.py"
+)
+
+#: The key under which a listing carries Frappe's version.
+FRAPPE_VERSION_KEY = "frappe __version__"
 
 #: Seconds an old container gets to finish in-flight work before Docker kills it. Gunicorn's
 #: own graceful timeout is 30 seconds (`ADR-081`).
@@ -344,6 +357,8 @@ def converge(
         )
     reconcile_result.strategy = "recreate"
 
+    # Read before `up` replaces the containers: the running image is the one to compare with.
+    running = running_image_id(descriptor) if state.stack_up and not state.is_first_deploy else None
     report("Starting the stack")
     with reconcile_result.step("start"):
         compose_run(
@@ -356,10 +371,11 @@ def converge(
     # After every image enable, rollback included (BR-DEPLOY-016). Frappe owns the schema;
     # cairn only asks for the migration it already documents as the sole DB touch.
     report(f"Migrating {descriptor.site}")
+    migrate = migrate_arguments(descriptor, running, reconcile_result, report=report)
     with reconcile_result.step("migrate"):
         compose_run(
             descriptor,
-            ["exec", "-T", BENCH_SERVICE, "bench", "--site", descriptor.site, "migrate"],
+            ["exec", "-T", BENCH_SERVICE, "bench", "--site", descriptor.site, *migrate],
             MIGRATE_TIMEOUT_SECONDS,
             "running bench migrate",
         )
@@ -480,10 +496,13 @@ def hot_swap(
         )
 
     report(f"Migrating {site} from the new image while the running stack keeps serving")
+    migrate = migrate_arguments(
+        descriptor, running_image_id(descriptor), reconcile_result, report=report
+    )
     with reconcile_result.step("migrate"):
         compose_run(
             descriptor,
-            ["run", "--rm", "--no-deps", "-T", BENCH_SERVICE, "bench", "--site", site, "migrate"],
+            ["run", "--rm", "--no-deps", "-T", BENCH_SERVICE, "bench", "--site", site, *migrate],
             MIGRATE_TIMEOUT_SECONDS,
             "running bench migrate",
         )
@@ -637,6 +656,56 @@ def container_ids(descriptor: Descriptor, service: str) -> list[str]:
     """The ids of *service*'s containers in this project, in compose's order."""
     output = _compose_capture(descriptor, ["ps", "-q", service]) or ""
     return [line.strip() for line in output.splitlines() if line.strip()]
+
+
+def fixture_listing(image: str) -> dict[str, str] | None:
+    """The fixture files of *image*, by path, plus Frappe's version, or None if unreadable.
+
+    None is also returned when the version line is missing, since a listing that cannot say
+    which Frappe it came from cannot show that the import code is unchanged (`ADR-084`).
+    """
+    output = _capture(
+        ["docker", "run", "--rm", "--entrypoint", "sh", image, "-c", FIXTURE_LISTING_SCRIPT]
+    )
+    if not output:
+        return None
+    listing: dict[str, str] = {}
+    for line in output.splitlines():
+        if line.startswith("__version__"):
+            listing[FRAPPE_VERSION_KEY] = line.strip()
+            continue
+        digest, _, path = line.strip().partition("  ")
+        if digest and path:
+            listing[path] = digest
+    return listing if FRAPPE_VERSION_KEY in listing else None
+
+
+def migrate_arguments(
+    descriptor: Descriptor,
+    running: str | None,
+    reconcile_result: ReconcileResult,
+    *,
+    report: Callable[[str], None],
+) -> list[str]:
+    """The arguments after `bench --site <site>` for this pass's migrate (`BR-DEPLOY-028`).
+
+    ``["migrate", "--skip-fixtures"]`` when the running and the new image can both be listed, at
+    least one has a fixture file, none of them differs and Frappe's version is the same. Frappe's
+    fixture sync then has nothing new to import, and every other step of the migrate still runs.
+    Plain ``["migrate"]`` in every other case, including a first deploy (no *running* image) and
+    ``[deploy] fixture_sync = "always"``.
+    """
+    if descriptor.deploy.fixture_sync == FIXTURE_SYNC_ALWAYS or running is None:
+        return ["migrate"]
+    old = fixture_listing(running)
+    new = fixture_listing(descriptor.reference)
+    if old is None or new is None or old != new:
+        return ["migrate"]
+    if not any(key != FRAPPE_VERSION_KEY for key in new):
+        return ["migrate"]  # no fixture files at all: nothing to leave out
+    report("  no fixture file changed, so the fixture sync is skipped")
+    reconcile_result.fixtures_skipped = True
+    return ["migrate", "--skip-fixtures"]
 
 
 def _app_list(image: str) -> list[str] | None:

@@ -150,6 +150,9 @@ class ReconcileResult:
     #: Whether the image was pulled. Not printed: the back-off reads it, because a failed pull
     #: does not load the database and is retried at the timer's interval (`BR-DEPLOY-027`).
     pulled: bool = False
+    #: Whether the migrate left out the fixture sync because no fixture file changed
+    #: (`BR-DEPLOY-028`).
+    fixtures_skipped: bool = False
     steps: dict[str, float] = field(default_factory=dict)
     probe: dict[str, float | int] | None = None
 
@@ -193,6 +196,8 @@ class ReconcileResult:
             payload["strategy_note"] = self.strategy_note
         if migrate:
             payload["migrate"] = migrate
+        if self.fixtures_skipped:
+            payload["fixtures_skipped"] = True
         payload["steps"] = self.steps
         if self.probe is not None:
             payload["probe"] = self.probe
