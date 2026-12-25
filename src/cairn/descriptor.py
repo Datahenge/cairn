@@ -112,7 +112,7 @@ class Deploy:
 
 
 @dataclass(frozen=True)
-class ReconcileRecord:
+class RecordSettings:
     """What the reconcile record measures beyond the pass itself (`BR-DEPLOY-026`, `ADR-082`).
 
     The record prints on every converging pass whatever this says. A ``probe_url`` adds a
@@ -145,7 +145,7 @@ class Descriptor:
     compose: Compose = field(default_factory=Compose)
     health: Health = field(default_factory=Health)
     deploy: Deploy = field(default_factory=Deploy)
-    record: ReconcileRecord = field(default_factory=ReconcileRecord)
+    record: RecordSettings = field(default_factory=RecordSettings)
     secret_mechanism: str = "none"
     path: Path | None = None
 
@@ -273,7 +273,7 @@ def _deploy(path: Path, section: object) -> Deploy:
     return Deploy(strategy=str(strategy))
 
 
-def _record(path: Path, section: object) -> ReconcileRecord:
+def _record(path: Path, section: object) -> RecordSettings:
     if not isinstance(section, dict):
         raise DescriptorError(f"{path}: [record] must be a table.")
     _reject_unknown(path, "[record]", set(section), {"probe_url", "probe_interval_ms"})
@@ -284,7 +284,7 @@ def _record(path: Path, section: object) -> ReconcileRecord:
             f"{path}: [record] probe_url must start with http:// or https://, "
             f"because it is requested from the host."
         )
-    interval = section.get("probe_interval_ms", ReconcileRecord().probe_interval_ms)
+    interval = section.get("probe_interval_ms", RecordSettings().probe_interval_ms)
     if (
         not isinstance(interval, int)
         or isinstance(interval, bool)
@@ -294,7 +294,7 @@ def _record(path: Path, section: object) -> ReconcileRecord:
             f"{path}: [record] probe_interval_ms must be a whole number of milliseconds, "
             f"at least {MIN_PROBE_INTERVAL_MS}."
         )
-    return ReconcileRecord(probe_url=url, probe_interval_ms=interval)
+    return RecordSettings(probe_url=url, probe_interval_ms=interval)
 
 
 def _secret_mechanism(path: Path, section: object) -> str:

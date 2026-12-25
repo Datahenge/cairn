@@ -108,7 +108,7 @@ A first deploy, or a stack that is not running, always uses `recreate`.
 
 Every `reconcile` run that changes the stack ends with one line on stdout, `reconcile record` followed by
 JSON. It says whether the converge used `recreate` or `hot-swap`, whether `bench migrate` ran
-and for how long, which tables it wrote, and how long each step took. Under the timer, the line
+and for how long, which tables Frappe touched, and how long each step took. Under the timer, the line
 is in the journal:
 
 ```bash

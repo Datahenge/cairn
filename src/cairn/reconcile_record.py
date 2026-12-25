@@ -1,9 +1,9 @@
 """The reconcile record: one line per converging pass (`BR-DEPLOY-026`, `ADR-082`).
 
-A pass that starts to converge ends by printing ``reconcile record {...}`` to stdout: which path
-it took, whether ``bench migrate`` ran and what it wrote, how long each step took, and, with a
-probe URL set, what that URL answered while the pass ran. Stdout only (`BR-DEPLOY-019`):
-journald keeps it.
+A pass that starts to converge ends by printing ``reconcile record {...}`` to stdout: which
+strategy it used, whether ``bench migrate`` ran and which tables Frappe touched, how long each
+step took, and, with a probe URL set, what that URL answered while the pass ran. Stdout only
+(`BR-DEPLOY-019`): journald keeps it.
 
 Everything here observes. Nothing in this module may change what a pass does, and nothing in
 it may raise into one: a probe that cannot run, or a value that cannot be read, is left out.
@@ -144,8 +144,8 @@ class Record:
     enabled: str = ""
     outcome: str = "ok"
     error: str | None = None
-    path: str | None = None
-    path_note: str | None = None
+    strategy: str | None = None
+    strategy_note: str | None = None
     migrated: bool | None = None
     tables: list[str] | None = None
     steps: dict[str, float] = field(default_factory=dict)
@@ -175,7 +175,7 @@ class Record:
         if self.migrated:
             migrate["seconds"] = self.steps.get("migrate")
             if self.tables is not None:
-                migrate["tables_written"] = len(self.tables)
+                migrate["tables_touched"] = len(self.tables)
                 migrate["tables"] = self.tables[:MAX_TABLES]
         payload: dict[str, object] = {
             "environment": self.environment,
@@ -185,9 +185,9 @@ class Record:
         }
         if self.error:
             payload["error"] = self.error
-        payload["path"] = self.path
-        if self.path_note:
-            payload["path_note"] = self.path_note
+        payload["strategy"] = self.strategy
+        if self.strategy_note:
+            payload["strategy_note"] = self.strategy_note
         payload["migrate"] = migrate
         payload["steps"] = self.steps
         if self.probe is not None:

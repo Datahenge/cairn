@@ -294,16 +294,18 @@ def converge(
     if _will_hot_swap(descriptor, state):
         plan = plan_hot_swap(descriptor, report=report)
         if plan is not None:
-            record.path = "hot-swap"
+            record.strategy = "hot-swap"
             hot_swap(descriptor, plan, report=report, record=record)
             report("Verifying health")
             with record.step("health"):
                 await_health(descriptor, report=report)
             return
-        record.path_note = "the app list changed or could not be read"
+        record.strategy_note = "the app list changed or could not be read"
     elif descriptor.deploy.hot_swap:
-        record.path_note = "first deploy" if state.is_first_deploy else "the stack was not running"
-    record.path = "recreate"
+        record.strategy_note = (
+            "first deploy" if state.is_first_deploy else "the stack was not running"
+        )
+    record.strategy = "recreate"
 
     report("Starting the stack")
     with record.step("start"):
@@ -452,7 +454,7 @@ def hot_swap(
         )
     record.tables = touched_tables(descriptor)
 
-    with record.step("web"):
+    with record.step("start_new"):
         old: dict[str, list[str]] = {}
         started: list[str] = []
         for service in plan.web:
@@ -503,7 +505,7 @@ def hot_swap(
                     f"applied and is not undone.{logs}"
                 ) from exc
 
-    with record.step("retire"):
+    with record.step("stop_old"):
         for service in RETIRE_ORDER:
             for cid in old.get(service, []):
                 report(f"Retiring the old {service} ({cid[:12]})")

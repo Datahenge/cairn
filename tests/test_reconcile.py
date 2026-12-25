@@ -946,7 +946,7 @@ def _with_touched_tables(stack, monkeypatch, tables):
 
 
 def test_a_hot_swap_records_its_path_migrate_and_tables(stack, monkeypatch):
-    """BR-DEPLOY-026: one line, naming the path, the migrate and what it wrote."""
+    """BR-DEPLOY-026: one line, naming the strategy, the migrate and the tables Frappe touched."""
     _with_touched_tables(stack, monkeypatch, ["tabItem", "tabBOM"])
     lines: list[str] = []
 
@@ -954,12 +954,12 @@ def test_a_hot_swap_records_its_path_migrate_and_tables(stack, monkeypatch):
 
     record = _record_of(lines)
     assert record["outcome"] == "ok"
-    assert record["path"] == "hot-swap"
+    assert record["strategy"] == "hot-swap"
     assert record["from"] == OTHER and record["to"] == DESIRED
     assert record["migrate"]["ran"] is True
     assert record["migrate"]["tables"] == ["tabBOM", "tabItem"]
-    assert record["migrate"]["tables_written"] == 2
-    assert {"pull", "configurator", "migrate", "web", "retire", "workers", "health"} <= set(
+    assert record["migrate"]["tables_touched"] == 2
+    assert {"pull", "configurator", "migrate", "start_new", "stop_old", "workers", "health"} <= set(
         record["steps"]
     )
     assert "probe" not in record
@@ -972,8 +972,8 @@ def test_a_recreate_pass_records_its_path_and_steps(converging, commands, monkey
     reconcile.run(_descriptor(), on_record=lines.append)
 
     record = _record_of(lines)
-    assert record["path"] == "recreate"
-    assert "path_note" not in record
+    assert record["strategy"] == "recreate"
+    assert "strategy_note" not in record
     assert {"pull", "start", "migrate", "health"} <= set(record["steps"])
     assert record["migrate"]["ran"] is True
 
@@ -985,8 +985,8 @@ def test_a_hot_swap_that_falls_back_records_why(stack):
     reconcile.run(_hot_swap_descriptor(), on_record=lines.append)
 
     record = _record_of(lines)
-    assert record["path"] == "recreate"
-    assert "app list changed" in record["path_note"]
+    assert record["strategy"] == "recreate"
+    assert "app list changed" in record["strategy_note"]
 
 
 def test_a_missing_touched_tables_file_is_left_out_not_an_error(stack):
@@ -1059,7 +1059,7 @@ def test_the_probe_summary_joins_the_record(stack, monkeypatch):
 
     reconcile.run(
         _hot_swap_descriptor(
-            record=descriptor.ReconcileRecord(
+            record=descriptor.RecordSettings(
                 probe_url="https://erp.example.com/api/method/ping", probe_interval_ms=100
             )
         ),
