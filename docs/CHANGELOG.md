@@ -9,6 +9,27 @@ code changes live in git history.
 
 ---
 
+## 2026-12-25 (back-off after a failed converge, `ADR-083`, `BR-DEPLOY-027`)
+
+Proposed by Jack O'Regan Kenny in PR #3 (2026-11-24) and accepted by Brian after a check against
+standard cairn. A digest that fails to converge is remembered in `/run/cairn/failed-digest` and
+waits 1, 5, 15, then 60 minutes before a later pass tries it again. A waiting pass changes
+nothing and exits as a failure. A different digest, a converged stack, `reconcile --retry-now`,
+`start` and `restart` end the wait.
+
+- The problem is in standard cairn, not only the contributor's setup. With hot swap, every pass
+  after a failed migrate migrates again, because the old image keeps running. The timer's
+  interval is set by `setup-timer --interval`, which accepts any time span, so a short one
+  retries often. Checked with the test suite's fake compose project, not a live host.
+- Reimplemented against `version-16`, not merged from #3, which sits on fork changes that are not
+  here. `backoff.py` and its tests are Jack's, committed under his name; the integration is new.
+- `userdocs/target/automation.md` said a failed pass was not retried in a loop. It is retried at
+  the timer's interval. The page now says so and describes the back-off.
+- `W-054` records a gap found along the way: on the recreate path a failed migrate is never
+  retried. `W-046` is the live check. Not run on a real target.
+
+---
+
 ## 2026-12-24 (every converge ends with a reconcile result, `ADR-082`, `BR-DEPLOY-026`)
 
 Proposed by Jack O'Regan Kenny in PR #2 (2026-11-24) and accepted by Brian. A converging
@@ -203,112 +224,6 @@ so a CDN or browser picks its own lifetime (4 hours behind Cloudflare). Nothing 
 
 ---
 
-## 2026-11-17 (opt-in hot swap proposed, `ADR-081`, `BR-DEPLOY-025`)
-
-**Health probe names the site (`BR-DEPLOY-017`).** Frappe picks the site from `X-Frappe-Site-Name` or Host and has no default-site fallback, so a probe of `localhost` answered 404 on a client's healthy production target. Both probes now send `X-Frappe-Site-Name: <site>`.
-
-**First live hot swap (prod target).** Site stayed up; nginx now reloads right after the old backend retires, closing a 30 second hang (`ADR-081`).
-
-A client runs user acceptance testing on its staging target and asked for a converge
-that does not take the site down. Contributed as a pull request; nothing here is approved yet.
-
-- **`BR-DEPLOY-025`** (new, proposed). `[deploy] strategy = "hot-swap"` in the descriptor
-  migrates from a one-off container of the new image, starts the new web containers beside the
-  old ones, then retires the old ones. Sequence, limits and rejected alternatives are in
-  `ADR-081` (`exploratory`), tracked in `docs/open/OPEN_DECISIONS.md` with three open points.
-- **`BR-DEPLOY-003`, `BR-DEPLOY-016`** amended to name `recreate` as the default strategy.
-  Behavior is unchanged for every existing descriptor.
-- **Recipe entrypoint** now leaves `sites/assets` alone when the link already points at the
-  container's baked assets (`BR-VEND-001`). Images rebuild once, since the recipe changed.
-- `userdocs/reference/target-descriptor.md` documents `[deploy]`. Implementation index row and
-  `W-044` (live verification) added. Unit-tested only; never run on a real target.
-
----
-
-## 2026-11-06 (`cairn-adopt cp` and `container-info`; data boundary amended, `ADR-080`)
-
-Brian followed `userdocs/guides/restoring-a-backup.md` on a live VPS and the step 3 container
-lookup came back empty. The page assumed the reader knew their compose project name; on his
-target it is `erpnext`, matching neither client nor site. With the right name the label filter
-worked, so the command was sound and the page was not.
-
-Brian then asked for two verbs:
-
-- **`BR-CLI-032` `cp`** (new). Brian decided: allowed, both directions, with `BR-DATA-003` and
-  `BR-DATA-006` amended so an operator-directed transfer is the operator acting rather than
-  cairn moving data. Rationale and the rejected alternative are in `ADR-080`. Three details of
-  the requirement are Claude's proposals awaiting Brian's review, listed in `ADR-080`.
-- **`BR-CLI-031` `container-info`** (new). Brian decided: the descriptor's project only, with
-  columns service, name, ID, image, status. Claude's proposals awaiting review: sorting by
-  service, including stopped containers (`ps --all`), reading the project name back from
-  compose, and a sentence instead of a bare header for an empty project.
-
-The restore guide's step 3 now uses `cairn-adopt cp` and says outright that it runs on the
-target, not in the container shell step 2 leaves open. The project-name lookup is gone from the
-guide, since `cp` needs none. `userdocs/target/operating.md` and `userdocs/reference/cairn-adopt.md`
-document both verbs. Neither verb has been run against a live target: they were written on a
-workstation with no Docker engine. Unknowns to check on a real host: compose's `ps` JSON field
-names on the target's compose version (`ID`, `Service`, `Status`, `Project` assumed), and whether
-`cp` reaches a container of a held, stopped stack.
-
-`docs/technical/05-implementation-index.md`'s word ceiling raised 2300 -> 2600 at Brian's
-direction (the file sat at 2299 before the new row). Raised rather than split because it is one
-table with no clean seam; the allowlist note names the long Completion Judgment cells as the
-thing to trim next time.
-
----
-
-## 2026-11-06 (userdocs: operator how-to for restoring a database backup)
-
-New `userdocs/guides/restoring-a-backup.md`, linked from the Guides index and the mkdocs nav.
-cairn's scope is unchanged. `BR-DATA-003` and `ADR-013` still keep restore out of cairn. The
-page documents the operator running Frappe's own `bench restore` by hand, as `ADR-013` says
-operators remain free to do. No new `BR`/`ADR` id: the page is documentation and changes no
-behavior.
-
-Brian settled three choices for the page (2026-11-06):
-
-- **Scope:** cover both a backup already on the sites volume and one brought in from another
-  site. The second case shows a raw `sudo docker cp` into the bench container, found by its
-  compose labels, because no cairn verb transfers files. The page also covers the data
-  `encryption_key` step a cross-site restore needs (`bench --site … set-config encryption_key`).
-- **Reconcile during a restore:** the page has the operator stop `cairn-reconcile.timer`
-  before restoring and start it again after. `cairn-adopt stop` can't serve, since it takes
-  down the containers the restore runs in.
-- **Placement:** Guides, not Target.
-
-`bench restore`'s flags and prompts, the backup file naming, and the `encryption_key` /
-`backup_encryption_key` split come from reading Frappe 16.20.0's source. The claim that
-`cairn-adopt restart` runs `bench migrate` comes from `lifecycle.restart` → `reconcile.run_locked`:
-the stack is down, so the pass converges. The page's footer says none of it has been exercised
-against a live target.
-
----
-
-## 2026-09-29 (`bump_version.sh`: the version bump re-locks)
-
-New `bump_version.sh` at the repository root, beside `push_to_pypi.sh`. Tooling, so a
-`docs/CHANGELOG.md` entry and no `BR`/`ADR` id (`01-documentation-conventions.md`'s
-process/product rule). `uv.lock` re-locked from `0.4.9` to `0.4.15`.
-
-`pyproject.toml` is the single source of truth for the version, but `uv.lock` records the whole
-resolved graph and this project is a node in it, so the lock carries a copy. uv keeps the two in
-step whenever it runs — and a bump done by hand never runs uv. The lock sat at `0.4.9` for seven
-weeks and five bumps; `uv.lock` and the installed `.dist-info` share a timestamp of 2026-08-08
-16:13, the last time uv ran at all. Nothing warned about it.
-
-The script bumps the patch level (or takes an explicit version), then runs `uv lock`. Re-locking
-at the *current* version is deliberately not an error — it is how a drifted lock is repaired
-without inventing a release, and it is how today's drift was cleared. `--check` verifies the two
-agree and changes nothing, so it suits a pre-push hook or CI; it is the guard the manual routine
-never had.
-
-Correcting a claim made earlier in the session: a `uv sync` would **not** have installed the
-stale `0.4.9`. uv detects the drift (`uv lock --check` reports it) and re-resolves. The stale
-venv was stale because uv had not run, not because the lock would have imposed it.
-
----
-
 ## Archived entries
 
 Older entries are moved out once this file grows past its word-count budget
@@ -330,3 +245,4 @@ contiguous range, newest-first within it same as here.
 - [CHANGELOG-2026-09-29.md](archive/CHANGELOG-2026-09-29.md)
 - [CHANGELOG-2026-09-29-2.md](archive/CHANGELOG-2026-09-29-2.md)
 - [CHANGELOG-2026-09-29-3.md](archive/CHANGELOG-2026-09-29-3.md)
+- [CHANGELOG-2026-09-29-to-2026-11-17.md](archive/CHANGELOG-2026-09-29-to-2026-11-17.md)
