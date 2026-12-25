@@ -13,7 +13,7 @@ code changes live in git history.
 
 Proposed by Jack O'Regan Kenny in PR #2 (2026-11-24) and accepted by Brian. A converging
 `reconcile` pass ends with one `reconcile result` JSON line on stdout: strategy, whether `bench migrate`
-ran and which tables Frappe touched, seconds per step, and, with `[record] probe_url` set, a summary of
+ran and which tables Frappe touched, seconds per step, and, with `[probe] url` set, a summary of
 what that URL answered during the pass. It observes only. Brian ruled out a shared prefix for
 machine-readable lines, renamed the marker from the proposal's `deploy record` to `reconcile record` and, later the same day, to `reconcile result`
 (the user documentation reserves "deploy" for ordinary English), and deferred the question of
@@ -22,14 +22,16 @@ sending the reconcile result to the failure webhook until that webhook exists.
 - Reimplemented against `version-16`, not merged from #2, which sits on fork changes that are not
   here. `reconcile_result.py` and its tests are Jack's, committed under his name; the integration is
   new. Client names and the fork's migrate-skip context are removed from the records.
-- `userdocs/reference/target-descriptor.md` gains a `[record]` section, Jack's text, narrowed to
+- `userdocs/reference/target-descriptor.md` gains a `[probe]` section and a short section on the printed line, Jack's text, narrowed to
   say that only the `reconcile` command prints a reconcile result.
 - Names settled before release, at Brian's request after a review of confusing terms: the reconcile
   result says `strategy` (as the descriptor does) instead of `path`, `tables_touched` instead of
   `tables_written` (Frappe's own word is "touched", and its list can include name fragments such as
   `tabHas`), and the steps `start_new` and `stop_old` instead of `web` and `retire` (`cairn-build
-  retire` means something else). The settings class is `RecordSettings`, since `ReconcileResult` is the data
-  of one pass. The `[record]` keys `probe_url` and `probe_interval_ms` stay.
+  retire` means something else). The settings class is `ProbeSettings`, since `ReconcileResult` is the data
+  of one pass. The descriptor section is `[probe]` with keys `url` and `interval_ms`, renamed from
+  Jack's `[record]`, `probe_url` and `probe_interval_ms` because both keys configure only the URL
+  probe and a section called "record" made no sense to Brian.
 - Two fixes to `reconcile_result.py`, found in review and committed separately from Jack's file: a
   probe request that raises (a cut-off response during a proxy reload) now counts as a failed
   sample instead of ending the probe thread, and the probe always takes one sample. A pass

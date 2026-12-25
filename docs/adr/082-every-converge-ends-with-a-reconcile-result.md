@@ -40,8 +40,10 @@ or failed. One JSON object on one line, so `journalctl -u cairn-reconcile.servic
   health; only the steps the pass took).
 - `probe`, when configured (below).
 
-**An optional probe that sees what users see.** A new optional `[record]` table takes
-`probe_url` and `probe_interval_ms` (default 500, minimum 100). With a URL set, a background
+**An optional probe that sees what users see.** A new optional `[probe]` table takes
+`url` and `interval_ms` (default 500, minimum 100). Jack's proposal named the table `[record]` and
+the keys `probe_url` and `probe_interval_ms`; Brian found that name made no sense for two keys that
+only configure the probe. With a URL set, a background
 thread requests it from the host for the length of the pass: one request at a time, a
 10 second timeout, any 2xx or 3xx counted as an answer. The summary holds `requests`,
 `failed`, `p50_ms`, `p95_ms`, `max_ms` over answered requests, and `longest_outage_s`, the

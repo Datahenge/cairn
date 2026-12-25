@@ -566,11 +566,11 @@ def _start_probe(descriptor: Descriptor, *, report: Callable[[str], None]) -> Pr
 
     Observation only: a probe that cannot start is reported, and the pass goes on without it.
     """
-    settings = descriptor.record
-    if settings.probe_url is None:
+    settings = descriptor.probe
+    if settings.url is None:
         return None
     try:
-        return Probe(settings.probe_url, settings.probe_interval_ms).start()
+        return Probe(settings.url, settings.interval_ms).start()
     except Exception as exc:
         report(
             f"  could not start the reconcile probe ({exc}); "
