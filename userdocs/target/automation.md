@@ -45,12 +45,12 @@ land between deploys. `Type=oneshot` with no `Restart=` means a failed pass is l
 visible in `systemctl status` and the journal.
 
 When a converge fails after the image was pulled, later passes do not try that same image again
-straight away. A failed pull is retried at the interval, as before. They wait
-1 minute after the first failure, then 5, then 15, then 60 minutes after each one after that.
-A waiting pass changes nothing, says in the journal what failed and when it will try again, and
+straight away. They wait 1 minute after the first failure, then 5, then 15, then 60 minutes
+after each one after that. A waiting pass changes nothing, says in the journal what failed and when it will try again, and
 exits as a failure. Pushing a different image ends the wait at once. Once you have fixed a
 cause outside the image, run `sudo cairn-adopt reconcile --retry-now` to try again without
-waiting. `cairn-adopt start` and `restart` also try at once, and a reboot ends the wait.
+waiting. `cairn-adopt start` and `restart` also try at once, and a reboot ends the wait. A failed
+pull does not start a wait: the next pass retries it at the interval.
 
 With the default 5 minute interval, the first two waits are shorter than the interval, so only
 the 15 and 60 minute waits delay a pass. A shorter `--interval` makes all four matter.
