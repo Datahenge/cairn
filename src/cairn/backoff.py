@@ -12,7 +12,9 @@ a failed pass.
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import json
+import math
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -44,13 +46,16 @@ def read(path: Path | None = None) -> Failure | None:
     """The remembered failure, or None when there is none or it cannot be read."""
     try:
         data = json.loads((path or STATE_PATH).read_text(encoding="utf-8"))
+        failed_at = float(data["failed_at"])
+        if not math.isfinite(failed_at):
+            return None
         return Failure(
             digest=str(data["digest"]),
-            failed_at=float(data["failed_at"]),
+            failed_at=failed_at,
             attempts=max(1, int(data["attempts"])),
             error=str(data.get("error", "")),
         )
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
         return None
 
 
@@ -66,6 +71,12 @@ def remember_failure(
         attempts=attempts,
         error=error,
     )
+    _write(failure, path)
+    return failure
+
+
+def _write(failure: Failure, path: Path | None) -> None:
+    """Save *failure* as the one entry, best effort."""
     target = path or STATE_PATH
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -82,7 +93,6 @@ def remember_failure(
         )
     except OSError:
         pass
-    return failure
 
 
 def clear(path: Path | None = None) -> None:
@@ -97,6 +107,12 @@ def waiting(digest: str, *, now: float | None = None, path: Path | None = None) 
     if failure is None or failure.digest != digest:
         return None
     current = time.time() if now is None else now
+    if failure.failed_at > current:
+        # The clock stepped back since the failure. Count the wait from now, not from a time
+        # that has not happened yet, or a step of an hour would add an hour to the wait. The
+        # corrected time is saved, so the wait runs from here and does not move on each pass.
+        failure = dataclasses.replace(failure, failed_at=current)
+        _write(failure, path)
     return failure if current < failure.retry_at else None
 
 
