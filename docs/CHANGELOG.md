@@ -9,6 +9,25 @@ code changes live in git history.
 
 ---
 
+## 2026-12-25 (the fixture sync is skipped when unchanged, `ADR-084`, `BR-DEPLOY-028`)
+
+Reworked from Jack O'Regan Kenny's PR #4, after Brian's review, and accepted by Brian.
+
+- The proposal skipped `bench migrate` automatically when no schema file's hash changed, and
+  loaded content with an operator-named method after the swap. Both are set aside: a hash cannot
+  see the Python behind an `after_migrate` hook, and running the operator's method is a second
+  database touch (`ADR-022`).
+- Frappe 16.20.0's own migrate has `--skip-fixtures`, and its fixtures step reads only each app's
+  `fixtures/*.json`. The draft runs `bench migrate --skip-fixtures` when no fixture file changed
+  between the images, with a note each time. Patches, the schema sync, customizations and the
+  `after_migrate` hooks still run.
+- Brian settled the open points: both strategies, comparing Frappe's version is enough, a note
+  and not a WARNING, an escape hatch (`[deploy] fixture_sync = "always"`), and to proceed
+  without measuring. `W-055` keeps the measurement as a follow-up.
+- PR #4 closes with thanks once this lands.
+
+---
+
 ## 2026-12-25 (back-off after a failed converge, `ADR-083`, `BR-DEPLOY-027`)
 
 Proposed by Jack O'Regan Kenny in PR #3 (2026-11-24) and accepted by Brian after a check against
