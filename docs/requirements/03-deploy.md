@@ -230,6 +230,16 @@ for the exit code. A different digest, a converged stack, or `reconcile --retry-
 back-off, as does `start` or `restart`. An interrupt is not a failure. The state lives in `/run`,
 so a reboot clears it. *(ADR-025, ADR-083)*
 
+**`BR-DEPLOY-028`** *(fixture sync skipped when unchanged; proposed 2026-12-25, accepted
+2026-12-25, `ADR-084`)* — When the running and the new image can both be listed, at least one of
+them has a fixture file, no file under any app's `fixtures/` folder was added, changed or deleted,
+and the `frappe` app's version is unchanged, `reconcile` MUST run `bench migrate --skip-fixtures`
+in place of `bench migrate`, on the recreate path and on the hot swap alike. In every other case it
+MUST run `bench migrate`. It MUST say each time that it left the fixtures out, and the reconcile
+result MUST record it. Patches, the schema sync, customizations and the `after_migrate` hooks MUST
+still run. `[deploy] fixture_sync = "always"` MUST restore the full migrate.
+*(ADR-084, BR-DEPLOY-016, BR-DEPLOY-026)*
+
 **`BR-DEPLOY-017`** — cairn MUST verify the stack reaches a **healthy** state (frappe_docker
 health + the site responds) within a configurable **timeout** before recording success.
 
