@@ -578,6 +578,8 @@ class Stack:
         self.new_apps = new_apps
         self.ready = ready
         self.logs: dict[str, str] = {}
+        #: Fixture listings by image, as the listing script prints them; None is unreadable.
+        self.fixtures: dict[str, str | None] = {}
 
     def try_(self, command, timeout, *, env_overrides=None):
         self.run.append(command)
@@ -598,6 +600,8 @@ class Stack:
         text = " ".join(command)
         if command[:2] == ["docker", "logs"]:
             return self.logs.get(command[-1])
+        if "--entrypoint sh" in text and "__version__" in text:
+            return self.fixtures.get(command[5])
         if "config --format json" in text:
             return json.dumps({"services": self.services})
         if "ps -q" in text:
@@ -1242,3 +1246,129 @@ def test_a_failed_pull_is_retried_at_the_normal_interval(stack, monkeypatch):
 
     assert outcome.waiting is False
     assert outcome.converged is True
+
+
+# --- the fixture sync is skipped when no fixture file changed (BR-DEPLOY-028) ---
+
+FIXTURES = '{hash}  btu/btu/fixtures/workspace.json\n__version__ = "16.20.0"\n'
+
+
+def _migrate_command(stack):
+    commands = [c for c in stack.run if "migrate" in c]
+    assert len(commands) == 1, commands
+    return commands[0]
+
+
+def _with_deploy(deploy):
+    return _descriptor(
+        deploy=deploy, health=descriptor.Health(url="http://localhost:8000/api/method/ping")
+    )
+
+
+def _same_fixtures(stack):
+    listing = FIXTURES.format(hash="a" * 64)
+    stack.fixtures["old-image"] = listing
+    stack.fixtures[_hot_swap_descriptor().reference] = listing
+
+
+def test_a_hot_swap_skips_the_fixture_sync_when_no_fixture_file_changed(stack):
+    _same_fixtures(stack)
+    lines: list[str] = []
+
+    reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
+
+    assert _migrate_command(stack)[-2:] == ["migrate", "--skip-fixtures"]
+    assert _result_of(lines)["fixtures_skipped"] is True
+
+
+def test_a_changed_fixture_file_runs_the_full_migrate(stack):
+    stack.fixtures["old-image"] = FIXTURES.format(hash="a" * 64)
+    stack.fixtures[_hot_swap_descriptor().reference] = FIXTURES.format(hash="b" * 64)
+    lines: list[str] = []
+
+    reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
+
+    assert _migrate_command(stack)[-1] == "migrate"
+    assert "fixtures_skipped" not in _result_of(lines)
+
+
+def test_a_new_frappe_version_runs_the_full_migrate(stack):
+    stack.fixtures["old-image"] = FIXTURES.format(hash="a" * 64)
+    stack.fixtures[_hot_swap_descriptor().reference] = FIXTURES.format(hash="a" * 64).replace(
+        "16.20.0", "16.21.0"
+    )
+
+    reconcile.run(_hot_swap_descriptor())
+
+    assert _migrate_command(stack)[-1] == "migrate"
+
+
+def test_an_unreadable_listing_runs_the_full_migrate(stack):
+    stack.fixtures["old-image"] = FIXTURES.format(hash="a" * 64)
+    stack.fixtures[_hot_swap_descriptor().reference] = None
+
+    reconcile.run(_hot_swap_descriptor())
+
+    assert _migrate_command(stack)[-1] == "migrate"
+
+
+def test_a_listing_without_a_frappe_version_runs_the_full_migrate(stack):
+    listing = "%s  btu/btu/fixtures/workspace.json\n" % ("a" * 64)
+    stack.fixtures["old-image"] = listing
+    stack.fixtures[_hot_swap_descriptor().reference] = listing
+
+    reconcile.run(_hot_swap_descriptor())
+
+    assert _migrate_command(stack)[-1] == "migrate"
+
+
+def test_no_fixture_files_at_all_means_nothing_to_leave_out(stack):
+    listing = '__version__ = "16.20.0"\n'
+    stack.fixtures["old-image"] = listing
+    stack.fixtures[_hot_swap_descriptor().reference] = listing
+    lines: list[str] = []
+
+    reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
+
+    assert _migrate_command(stack)[-1] == "migrate"
+    assert "fixtures_skipped" not in _result_of(lines)
+
+
+def test_the_escape_hatch_keeps_the_full_migrate(stack):
+    _same_fixtures(stack)
+    always = descriptor.Deploy(strategy="hot-swap", fixture_sync="always")
+
+    reconcile.run(_with_deploy(always))
+
+    assert _migrate_command(stack)[-1] == "migrate"
+    assert not any("--entrypoint sh" in " ".join(command) for command in stack.run)
+
+
+def test_the_recreate_path_skips_the_fixture_sync_too(stack, monkeypatch):
+    _same_fixtures(stack)
+    recreate = _with_deploy(descriptor.Deploy(strategy="recreate"))
+    stack.fixtures[recreate.reference] = stack.fixtures[_hot_swap_descriptor().reference]
+    lines: list[str] = []
+
+    reconcile.run(recreate, on_reconcile_result=lines.append)
+
+    assert _migrate_command(stack)[-2:] == ["migrate", "--skip-fixtures"]
+    assert _result_of(lines)["strategy"] == "recreate"
+
+
+def test_the_skip_is_reported_as_a_note(stack):
+    _same_fixtures(stack)
+    notes: list[str] = []
+
+    reconcile.run(_hot_swap_descriptor(), report=notes.append)
+
+    assert any("fixture sync is skipped" in note for note in notes)
+
+
+def test_a_first_deploy_runs_the_full_migrate(converging, commands, monkeypatch):
+    """With no running image there is nothing to compare with."""
+    monkeypatch.setattr(reconcile, "running_digest", lambda desc: None)
+
+    reconcile.run(_descriptor())
+
+    assert not any("--skip-fixtures" in command for command in commands.run)

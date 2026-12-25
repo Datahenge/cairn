@@ -278,3 +278,21 @@ def test_a_probe_interval_below_the_floor_or_not_a_number_is_refused(tmp_path, i
 def test_an_unknown_probe_key_is_refused(tmp_path):
     with pytest.raises(DescriptorError, match="uri"):
         descriptor.load(_write(tmp_path, MINIMAL + '[probe]\nuri = "https://x"\n'))
+
+
+def test_the_fixture_sync_defaults_to_when_changed(tmp_path):
+    loaded = descriptor.load(_write(tmp_path, MINIMAL))
+
+    assert loaded.deploy.fixture_sync == "when-changed"
+
+
+def test_the_fixture_sync_can_be_set_to_always(tmp_path):
+    loaded = descriptor.load(_write(tmp_path, MINIMAL + '[deploy]\nfixture_sync = "always"\n'))
+
+    assert loaded.deploy.fixture_sync == "always"
+
+
+def test_an_unknown_fixture_sync_mode_is_refused(tmp_path):
+    with pytest.raises(DescriptorError, match="fixture_sync"):
+        descriptor.load(_write(tmp_path, MINIMAL + '[deploy]\nfixture_sync = "never"\n'))
+

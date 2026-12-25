@@ -63,6 +63,12 @@ STRATEGY_RECREATE = "recreate"
 STRATEGY_HOT_SWAP = "hot-swap"
 DEPLOY_STRATEGIES = (STRATEGY_RECREATE, STRATEGY_HOT_SWAP)
 
+#: Whether a migrate may leave out Frappe's fixture sync when no fixture file changed
+#: (`BR-DEPLOY-028`, `ADR-084`). ``always`` keeps the full migrate on every pass.
+FIXTURE_SYNC_WHEN_CHANGED = "when-changed"
+FIXTURE_SYNC_ALWAYS = "always"
+FIXTURE_SYNC_MODES = (FIXTURE_SYNC_WHEN_CHANGED, FIXTURE_SYNC_ALWAYS)
+
 
 @dataclass(frozen=True)
 class Compose:
@@ -96,7 +102,8 @@ class Health:
 
 @dataclass(frozen=True)
 class Deploy:
-    """How a changed image replaces the running stack (`BR-DEPLOY-025`, `ADR-081`).
+    """How a changed image replaces the running stack (`BR-DEPLOY-025`, `ADR-081`), and whether
+    its migrate may leave out the fixture sync when no fixture file changed (`ADR-084`).
 
     The default stays ``recreate``, so a descriptor written before this table existed
     converges exactly as it always did. ``hot-swap`` is opt-in because it asks more of the
@@ -105,6 +112,7 @@ class Deploy:
     """
 
     strategy: str = STRATEGY_RECREATE
+    fixture_sync: str = FIXTURE_SYNC_WHEN_CHANGED
 
     @property
     def hot_swap(self) -> bool:
@@ -262,7 +270,7 @@ def _health(path: Path, section: object) -> Health:
 def _deploy(path: Path, section: object) -> Deploy:
     if not isinstance(section, dict):
         raise DescriptorError(f"{path}: [deploy] must be a table.")
-    _reject_unknown(path, "[deploy]", set(section), {"strategy"})
+    _reject_unknown(path, "[deploy]", set(section), {"strategy", "fixture_sync"})
 
     strategy = section.get("strategy", STRATEGY_RECREATE)
     if strategy not in DEPLOY_STRATEGIES:
@@ -270,7 +278,13 @@ def _deploy(path: Path, section: object) -> Deploy:
             f"{path}: [deploy] strategy '{strategy}' is not one cairn knows; "
             f"expected one of {', '.join(DEPLOY_STRATEGIES)}."
         )
-    return Deploy(strategy=str(strategy))
+    fixture_sync = section.get("fixture_sync", FIXTURE_SYNC_WHEN_CHANGED)
+    if fixture_sync not in FIXTURE_SYNC_MODES:
+        raise DescriptorError(
+            f"{path}: [deploy] fixture_sync '{fixture_sync}' is not one cairn knows; "
+            f"expected one of {', '.join(FIXTURE_SYNC_MODES)}."
+        )
+    return Deploy(strategy=str(strategy), fixture_sync=str(fixture_sync))
 
 
 def _probe(path: Path, section: object) -> ProbeSettings:

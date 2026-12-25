@@ -194,3 +194,12 @@ def test_an_incomplete_http_response_is_a_failed_request(monkeypatch):
     monkeypatch.setattr(reconcile_result.urllib.request, "urlopen", cut_off)
 
     assert reconcile_result._probe_once("https://erp.example.com") is False
+
+
+def test_the_line_says_when_the_fixture_sync_was_skipped_and_only_then():
+    result = ReconcileResult(environment="staging")
+    assert "fixtures_skipped" not in result.as_dict()
+
+    result.fixtures_skipped = True
+
+    assert result.as_dict()["fixtures_skipped"] is True
