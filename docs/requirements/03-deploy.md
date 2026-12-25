@@ -220,7 +220,7 @@ behind per container, per deploy. It MUST NOT remove a named volume or a bind mo
 `reconcile record` JSON line to stdout: digests, outcome, strategy, whether `bench migrate` ran and
 which tables Frappe touched, and seconds per step. With `[record] probe_url` set it MUST add a summary of
 that URL's answers during the pass. Both observe only; an error in either is reported and
-ignored. A failure's log text MUST NOT enter the record. *(ADR-082, BR-DEPLOY-019)*
+ignored. *(ADR-082, BR-DEPLOY-019)*
 
 **`BR-DEPLOY-017`** — cairn MUST verify the stack reaches a **healthy** state (frappe_docker
 health + the site responds) within a configurable **timeout** before recording success.

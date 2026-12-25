@@ -22,13 +22,8 @@ sending the record to the failure webhook until that webhook exists.
 - Reimplemented against `version-16`, not merged from #2, which sits on fork changes that are not
   here. `reconcile_record.py` and its tests are Jack's, committed under his name; the integration is
   new. Client names and the fork's migrate-skip context are removed from the records.
-- **Claude's addition, awaiting Brian's confirmation:** `BR-DEPLOY-026` says a failure's log text
-  MUST NOT enter the record, so the `W-051` log tail cannot reach it. The code already takes only
-  the first line of the error.
-- `userdocs/reference/target-descriptor.md` gains a `[record]` section, Jack's text. **Claude's
-  addition, awaiting Brian's confirmation:** it is narrowed to say that only `reconcile` prints a
-  record, because `start` and `restart` converge without one. Whether they should is a new open
-  decision in `OPEN_DECISIONS.md`.
+- `userdocs/reference/target-descriptor.md` gains a `[record]` section, Jack's text, narrowed to
+  say that only the `reconcile` command prints a record.
 - Names settled before release, at Brian's request after a review of confusing terms: the record
   says `strategy` (as the descriptor does) instead of `path`, `tables_touched` instead of
   `tables_written` (Frappe's own word is "touched", and its list can include name fragments such as
