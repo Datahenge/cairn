@@ -257,7 +257,7 @@ def run_locked(
         converge(descriptor, state, report=report, reconcile_result=reconcile_result)
     except Exception as exc:
         reconcile_result.failed(exc)
-        backoff.record(state.desired_digest, reconcile_result.error or "")
+        backoff.remember_failure(state.desired_digest, reconcile_result.error or "")
         raise
     except BaseException as exc:
         # An interrupt is the operator's act, not a failed converge: no back-off.

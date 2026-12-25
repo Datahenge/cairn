@@ -4,8 +4,8 @@ A failed pass halts (`BR-DEPLOY-018`), but the environment tag still names the d
 failed, so the next timer pass would try it again at once. This module remembers the failed
 digest in ``/run`` and says when it may be tried again: 1, 5, 15, then every 60 minutes.
 
-One record, overwritten each time. ``/run`` is tmpfs, so a reboot clears it. Every read and
-write here is best effort: a record that cannot be read or written means no back-off, never
+One entry, overwritten each time. ``/run`` is tmpfs, so a reboot clears it. Every read and
+write here is best effort: an entry that cannot be read or written means no back-off, never
 a failed pass.
 """
 
@@ -19,7 +19,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 #: Where the failed digest is remembered. ``/run`` is tmpfs, so a reboot starts afresh.
-STATE_PATH = Path("/run/cairn/failed-deploy")
+STATE_PATH = Path("/run/cairn/failed-digest")
 
 #: Minutes to wait after the first, second, third and every later failure of one digest.
 SCHEDULE_MINUTES = (1, 5, 15, 60)
@@ -54,7 +54,7 @@ def read(path: Path | None = None) -> Failure | None:
         return None
 
 
-def record(
+def remember_failure(
     digest: str, error: str, *, now: float | None = None, path: Path | None = None
 ) -> Failure:
     """Remember that *digest* failed, counting on from an earlier failure of the same digest."""
@@ -107,6 +107,6 @@ def describe(failure: Failure) -> str:
     reason = f": {failure.error}" if failure.error else ""
     return (
         f"Waiting — {failure.digest} failed to converge {times}{reason}. It will be tried "
-        f"again after {retry}. Push a different image to deploy it now, or run "
+        f"again after {retry}. Push a different image to converge it now, or run "
         f"`cairn-adopt reconcile --retry-now` once the cause is fixed."
     )
