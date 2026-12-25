@@ -1120,7 +1120,7 @@ def test_a_failed_converge_is_not_retried_on_the_next_pass(stack, monkeypatch):
 def test_retry_now_tries_a_waiting_digest(stack):
     from cairn import backoff
 
-    backoff.record(DESIRED, "migrate failed")
+    backoff.remember_failure(DESIRED, "migrate failed")
 
     outcome = reconcile.run(_hot_swap_descriptor(), retry_now=True)
 
@@ -1131,7 +1131,7 @@ def test_retry_now_tries_a_waiting_digest(stack):
 def test_a_new_digest_goes_ahead_while_an_old_one_waits(stack):
     from cairn import backoff
 
-    backoff.record("sha256:" + "c" * 64, "migrate failed")
+    backoff.remember_failure("sha256:" + "c" * 64, "migrate failed")
 
     outcome = reconcile.run(_hot_swap_descriptor())
 
@@ -1142,7 +1142,7 @@ def test_a_new_digest_goes_ahead_while_an_old_one_waits(stack):
 def test_a_dry_run_reports_the_wait(converging, commands):
     from cairn import backoff
 
-    backoff.record(DESIRED, "migrate failed")
+    backoff.remember_failure(DESIRED, "migrate failed")
 
     outcome = reconcile.run(_descriptor(), dry_run=True)
 
@@ -1157,7 +1157,7 @@ def test_a_converged_stack_forgets_an_old_failure(monkeypatch, commands):
     monkeypatch.setattr(reconcile, "running_digest", lambda desc: DESIRED)
     monkeypatch.setattr(reconcile, "stack_is_up", lambda desc: True)
     monkeypatch.setattr(reconcile, "_single_flight", _no_lock)
-    backoff.record(DESIRED, "migrate failed")
+    backoff.remember_failure(DESIRED, "migrate failed")
 
     reconcile.run(_descriptor())
 
