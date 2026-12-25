@@ -323,7 +323,6 @@ def converge(
     # After every image enable, rollback included (BR-DEPLOY-016). Frappe owns the schema;
     # cairn only asks for the migration it already documents as the sole DB touch.
     report(f"Migrating {descriptor.site}")
-    reconcile_result.migrated = True
     with reconcile_result.step("migrate"):
         compose_run(
             descriptor,
@@ -448,7 +447,6 @@ def hot_swap(
         )
 
     report(f"Migrating {site} from the new image while the running stack keeps serving")
-    reconcile_result.migrated = True
     with reconcile_result.step("migrate"):
         compose_run(
             descriptor,

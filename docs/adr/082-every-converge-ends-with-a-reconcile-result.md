@@ -14,8 +14,8 @@ purpose: ADR-082 — every converge prints one machine-readable reconcile result
 ## Context
 
 The contributor ran hot swap (`ADR-081`) on a staging target and reports that testers still
-noticed some deploys. Nothing on a target says how long a converge's steps took, whether
-`bench migrate` ran, or what a user saw meanwhile. The journal holds the progress lines, but
+noticed some deploys. Nothing on a target says how long a converge's steps took, which tables
+`bench migrate` changed, or what a user saw meanwhile. The journal holds the progress lines, but
 reading a duration from them means subtracting timestamps by hand, and they say nothing about
 the site's answers. So "some deploys cause downtime" stays an impression, and a change meant
 to remove downtime cannot show that it did.
@@ -33,9 +33,10 @@ or failed. One JSON object on one line, so `journalctl -u cairn-reconcile.servic
   reconcile result.
 - `strategy`: `recreate` or `hot-swap`, and `strategy_note` when hot swap was configured but not
   taken (first deploy, stack down, the app list changed).
-- `migrate`: whether `bench migrate` ran and how long it took. When it ran, the tables Frappe
-  touched during it, read from the `touched_tables.json` Frappe leaves in the site folder. cairn
-  reads that one file with `exec backend cat`; it runs no SQL (`ADR-022`).
+- `migrate`: how long `bench migrate` took and the tables Frappe touched during it, read from the
+  `touched_tables.json` Frappe leaves in the site folder. It is absent when the pass failed before
+  `bench migrate` started. cairn reads that one file with `exec backend cat`; it runs no SQL
+  (`ADR-022`).
 - `steps`: seconds per step (pull, configurator, migrate, start, start_new, stop_old, workers,
   health; only the steps the pass took).
 - `probe`, when configured (below).
@@ -76,8 +77,6 @@ history kept by cairn (`ADR-026`).
   pass with no printer starts no probe.
 - **The probe measures one URL.** A cheap endpoint such as Frappe's `/api/method/ping` shows
   whether the site answers at all, not how a heavy page behaved.
-- **`migrate.ran` is true on every pass today**, because `BR-DEPLOY-016` migrates after every
-  image enable. The field exists so a future change to that rule can be measured.
 
 ## Rejected alternatives
 

@@ -146,7 +146,6 @@ class ReconcileResult:
     error: str | None = None
     strategy: str | None = None
     strategy_note: str | None = None
-    migrated: bool | None = None
     tables: list[str] | None = None
     steps: dict[str, float] = field(default_factory=dict)
     probe: dict[str, float | int] | None = None
@@ -171,9 +170,12 @@ class ReconcileResult:
         self.error = text.splitlines()[0] if text else type(error).__name__
 
     def as_dict(self) -> dict[str, object]:
-        migrate: dict[str, object] = {"ran": self.migrated}
-        if self.migrated:
-            migrate["seconds"] = self.steps.get("migrate")
+        # `bench migrate` follows every image enable (`BR-DEPLOY-016`), so there is no flag for
+        # whether it ran: the block is present once the step started, and absent when the pass
+        # failed before reaching it.
+        migrate: dict[str, object] = {}
+        if "migrate" in self.steps:
+            migrate["seconds"] = self.steps["migrate"]
             if self.tables is not None:
                 migrate["tables_touched"] = len(self.tables)
                 migrate["tables"] = self.tables[:MAX_TABLES]
@@ -188,7 +190,8 @@ class ReconcileResult:
         payload["strategy"] = self.strategy
         if self.strategy_note:
             payload["strategy_note"] = self.strategy_note
-        payload["migrate"] = migrate
+        if migrate:
+            payload["migrate"] = migrate
         payload["steps"] = self.steps
         if self.probe is not None:
             payload["probe"] = self.probe

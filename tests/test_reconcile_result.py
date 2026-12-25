@@ -70,7 +70,6 @@ def test_nothing_probed_summarizes_to_zeroes():
 def test_the_reconcile_result_is_one_line_of_json_behind_its_marker():
     result = ReconcileResult(environment="staging", replaced="sha256:old", enabled="sha256:new")
     result.strategy = "hot-swap"
-    result.migrated = True
     result.tables = ["tabItem"]
     result.steps = {"migrate": 41.2}
 
@@ -80,7 +79,6 @@ def test_the_reconcile_result_is_one_line_of_json_behind_its_marker():
     assert line.startswith("reconcile result {")
     payload = json.loads(line.removeprefix("reconcile result "))
     assert payload["migrate"] == {
-        "ran": True,
         "seconds": 41.2,
         "tables_touched": 1,
         "tables": ["tabItem"],
@@ -88,8 +86,14 @@ def test_the_reconcile_result_is_one_line_of_json_behind_its_marker():
     assert payload["from"] == "sha256:old"
 
 
+def test_a_pass_that_failed_before_migrating_has_no_migrate_block():
+    result = ReconcileResult(environment="staging", steps={"pull": 3.0})
+
+    assert "migrate" not in result.as_dict()
+
+
 def test_a_long_table_list_is_cut_but_counted():
-    result = ReconcileResult(migrated=True, tables=[f"tab{i:03}" for i in range(80)])
+    result = ReconcileResult(steps={"migrate": 1.0}, tables=[f"tab{i:03}" for i in range(80)])
 
     migrate = result.as_dict()["migrate"]
 
