@@ -170,15 +170,13 @@ class ReconcileResult:
         self.error = text.splitlines()[0] if text else type(error).__name__
 
     def as_dict(self) -> dict[str, object]:
-        # `bench migrate` follows every image enable (`BR-DEPLOY-016`), so there is no flag for
-        # whether it ran: the block is present once the step started, and absent when the pass
-        # failed before reaching it.
+        # Only the tables: how long `bench migrate` took is already in `steps`, and it runs on
+        # every pass (`BR-DEPLOY-016`), so there is no flag for whether it ran. The block is
+        # absent when the pass failed before the list existed or Frappe left none.
         migrate: dict[str, object] = {}
-        if "migrate" in self.steps:
-            migrate["seconds"] = self.steps["migrate"]
-            if self.tables is not None:
-                migrate["tables_touched"] = len(self.tables)
-                migrate["tables"] = self.tables[:MAX_TABLES]
+        if self.tables is not None:
+            migrate["tables_touched"] = len(self.tables)
+            migrate["tables"] = self.tables[:MAX_TABLES]
         payload: dict[str, object] = {
             "environment": self.environment,
             "from": self.replaced,
