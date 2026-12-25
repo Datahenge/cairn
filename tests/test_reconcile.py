@@ -1248,15 +1248,22 @@ def test_a_failed_pull_is_retried_at_the_normal_interval(stack, monkeypatch):
     assert outcome.converged is True
 
 
-# --- the fixture sync is skipped when no fixture file changed (BR-DEPLOY-028) ---
+# --- the fixture sync is skipped when the database already holds the fixtures ----
+# (BR-DEPLOY-028, ADR-084)
 
-FIXTURES = '{hash}  btu/btu/fixtures/workspace.json\n__version__ = "16.20.0"\n'
+LISTING = '{hash}  btu/btu/fixtures/workspace.json\n__version__ = "16.20.0"\n'
 
 
-def _migrate_command(stack):
-    commands = [c for c in stack.run if "migrate" in c]
-    assert len(commands) == 1, commands
-    return commands[0]
+def _image(stack, text):
+    """What the new image's fixture listing prints, and so its fingerprint."""
+    stack.fixtures[_hot_swap_descriptor().reference] = text
+
+
+def _remember(text):
+    """Pretend a migrate last finished with the fixtures in *text*."""
+    from cairn import fixtures_synced
+
+    fixtures_synced.write(fixtures_synced.fingerprint(reconcile.parse_fixture_listing(text)))
 
 
 def _with_deploy(deploy):
@@ -1265,57 +1272,108 @@ def _with_deploy(deploy):
     )
 
 
-def _same_fixtures(stack):
-    listing = FIXTURES.format(hash="a" * 64)
-    stack.fixtures["old-image"] = listing
-    stack.fixtures[_hot_swap_descriptor().reference] = listing
+def _next_pass(stack):
+    """Put the fake stack back as it was before a pass: one old container per web service."""
+    stack.containers = {name: [f"old-{name}"] for name in ("backend", "websocket", "frontend")}
+    stack.run.clear()
 
 
-def test_a_hot_swap_skips_the_fixture_sync_when_no_fixture_file_changed(stack):
-    _same_fixtures(stack)
+def _migrate_command(stack):
+    commands = [command for command in stack.run if "migrate" in command]
+    assert len(commands) == 1, commands
+    return commands[0]
+
+
+def test_the_first_pass_migrates_fully_and_the_next_skips_the_fixture_sync(stack):
+    _image(stack, LISTING.format(hash="a" * 64))
+
+    reconcile.run(_hot_swap_descriptor())
+    assert _migrate_command(stack)[-1] == "migrate"  # nothing remembered yet
+
+    _next_pass(stack)
     lines: list[str] = []
-
     reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
 
     assert _migrate_command(stack)[-2:] == ["migrate", "--skip-fixtures"]
     assert _result_of(lines)["fixtures_skipped"] is True
 
 
-def test_a_changed_fixture_file_runs_the_full_migrate(stack):
-    stack.fixtures["old-image"] = FIXTURES.format(hash="a" * 64)
-    stack.fixtures[_hot_swap_descriptor().reference] = FIXTURES.format(hash="b" * 64)
+def test_the_recreate_path_skips_the_fixture_sync_too(stack):
+    recreate = _with_deploy(descriptor.Deploy(strategy="recreate"))
+    stack.fixtures[recreate.reference] = LISTING.format(hash="a" * 64)
+    reconcile.run(recreate)
+    _next_pass(stack)
+
+    reconcile.run(recreate)
+
+    assert _migrate_command(stack)[-2:] == ["migrate", "--skip-fixtures"]
+
+
+def test_a_changed_fixture_file_runs_the_full_migrate_and_is_remembered(stack):
+    _remember(LISTING.format(hash="a" * 64))
+    _image(stack, LISTING.format(hash="b" * 64))
     lines: list[str] = []
 
     reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
 
     assert _migrate_command(stack)[-1] == "migrate"
     assert "fixtures_skipped" not in _result_of(lines)
+    _next_pass(stack)
+    reconcile.run(_hot_swap_descriptor())
+    assert _migrate_command(stack)[-2:] == ["migrate", "--skip-fixtures"]
 
 
 def test_a_new_frappe_version_runs_the_full_migrate(stack):
-    stack.fixtures["old-image"] = FIXTURES.format(hash="a" * 64)
-    stack.fixtures[_hot_swap_descriptor().reference] = FIXTURES.format(hash="a" * 64).replace(
-        "16.20.0", "16.21.0"
-    )
+    _remember(LISTING.format(hash="a" * 64))
+    _image(stack, LISTING.format(hash="a" * 64).replace("16.20.0", "16.21.0"))
 
     reconcile.run(_hot_swap_descriptor())
 
     assert _migrate_command(stack)[-1] == "migrate"
 
 
-def test_an_unreadable_listing_runs_the_full_migrate(stack):
-    stack.fixtures["old-image"] = FIXTURES.format(hash="a" * 64)
+def test_a_failed_migrate_leaves_nothing_to_skip_the_next_time(stack, monkeypatch):
+    """The review's case: the running image can hold fixtures the database never received."""
+    from cairn import fixtures_synced
+
+    listing = LISTING.format(hash="a" * 64)
+    _image(stack, listing)
+    _remember(listing)
+    original = stack.try_
+
+    def migrate_fails(command, timeout, *, env_overrides=None):
+        result = original(command, timeout, env_overrides=env_overrides)
+        if "migrate" in command:
+            return subprocess.CompletedProcess(command, 1)
+        return result
+
+    monkeypatch.setattr(reconcile, "_try", migrate_fails)
+    with pytest.raises(ReconcileError):
+        reconcile.run(_hot_swap_descriptor())
+    assert fixtures_synced.read() is None
+
+    monkeypatch.setattr(reconcile, "_try", original)
+    _next_pass(stack)
+    reconcile.run(_hot_swap_descriptor(), retry_now=True)  # the back-off would hold it otherwise
+
+    assert _migrate_command(stack)[-1] == "migrate"
+
+
+def test_an_unreadable_listing_runs_the_full_migrate_and_says_so(stack):
+    from cairn import fixtures_synced
+
     stack.fixtures[_hot_swap_descriptor().reference] = None
+    notes: list[str] = []
 
-    reconcile.run(_hot_swap_descriptor())
+    reconcile.run(_hot_swap_descriptor(), report=notes.append)
 
     assert _migrate_command(stack)[-1] == "migrate"
+    assert any("could not read the image's fixture files" in note for note in notes)
+    assert fixtures_synced.read() is None
 
 
-def test_a_listing_without_a_frappe_version_runs_the_full_migrate(stack):
-    listing = "%s  btu/btu/fixtures/workspace.json\n" % ("a" * 64)
-    stack.fixtures["old-image"] = listing
-    stack.fixtures[_hot_swap_descriptor().reference] = listing
+def test_a_listing_without_a_frappe_version_is_unreadable(stack):
+    _image(stack, "%s  btu/btu/fixtures/workspace.json\n" % ("a" * 64))
 
     reconcile.run(_hot_swap_descriptor())
 
@@ -1323,9 +1381,9 @@ def test_a_listing_without_a_frappe_version_runs_the_full_migrate(stack):
 
 
 def test_no_fixture_files_at_all_means_nothing_to_leave_out(stack):
-    listing = '__version__ = "16.20.0"\n'
-    stack.fixtures["old-image"] = listing
-    stack.fixtures[_hot_swap_descriptor().reference] = listing
+    _image(stack, '__version__ = "16.20.0"\n')
+    reconcile.run(_hot_swap_descriptor())
+    _next_pass(stack)
     lines: list[str] = []
 
     reconcile.run(_hot_swap_descriptor(), on_reconcile_result=lines.append)
@@ -1335,29 +1393,21 @@ def test_no_fixture_files_at_all_means_nothing_to_leave_out(stack):
 
 
 def test_the_escape_hatch_keeps_the_full_migrate(stack):
-    _same_fixtures(stack)
-    always = descriptor.Deploy(strategy="hot-swap", fixture_sync="always")
+    listing = LISTING.format(hash="a" * 64)
+    _image(stack, listing)
+    _remember(listing)
+    always = _with_deploy(descriptor.Deploy(strategy="hot-swap", fixture_sync="always"))
 
-    reconcile.run(_with_deploy(always))
+    reconcile.run(always)
 
     assert _migrate_command(stack)[-1] == "migrate"
     assert not any("--entrypoint sh" in " ".join(command) for command in stack.run)
 
 
-def test_the_recreate_path_skips_the_fixture_sync_too(stack, monkeypatch):
-    _same_fixtures(stack)
-    recreate = _with_deploy(descriptor.Deploy(strategy="recreate"))
-    stack.fixtures[recreate.reference] = stack.fixtures[_hot_swap_descriptor().reference]
-    lines: list[str] = []
-
-    reconcile.run(recreate, on_reconcile_result=lines.append)
-
-    assert _migrate_command(stack)[-2:] == ["migrate", "--skip-fixtures"]
-    assert _result_of(lines)["strategy"] == "recreate"
-
-
 def test_the_skip_is_reported_as_a_note(stack):
-    _same_fixtures(stack)
+    listing = LISTING.format(hash="a" * 64)
+    _image(stack, listing)
+    _remember(listing)
     notes: list[str] = []
 
     reconcile.run(_hot_swap_descriptor(), report=notes.append)
@@ -1365,10 +1415,12 @@ def test_the_skip_is_reported_as_a_note(stack):
     assert any("fixture sync is skipped" in note for note in notes)
 
 
-def test_a_first_deploy_runs_the_full_migrate(converging, commands, monkeypatch):
-    """With no running image there is nothing to compare with."""
-    monkeypatch.setattr(reconcile, "running_digest", lambda desc: None)
+def test_the_new_image_is_listed_before_the_stack_is_replaced_on_the_recreate_path(stack):
+    """Listing after `up` would add to the time the site is down."""
+    recreate = _with_deploy(descriptor.Deploy(strategy="recreate"))
+    stack.fixtures[recreate.reference] = LISTING.format(hash="a" * 64)
 
-    reconcile.run(_descriptor())
+    reconcile.run(recreate)
 
-    assert not any("--skip-fixtures" in command for command in commands.run)
+    steps = [" ".join(command) for command in stack.run]
+    assert _index(steps, "--entrypoint sh") < _index(steps, "up -d --remove-orphans")

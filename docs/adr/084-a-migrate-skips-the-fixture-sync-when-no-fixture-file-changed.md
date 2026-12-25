@@ -36,23 +36,36 @@ with many fixtures spends its migrate time there, **which has not been measured*
 
 ## Decision
 
-**Run `bench migrate --skip-fixtures` when no fixture file changed.** `reconcile` lists the files
-of the running image and of the new image, with a hash for each, in one `docker run` against each
-(nothing is added to the image). It adds `--skip-fixtures` to the migrate it already runs only
-when **all** of these hold:
+**Run `bench migrate --skip-fixtures` when the database already holds the new image's fixtures.**
+`reconcile` lists the new image's fixture files, with a hash for each, and Frappe's version, in
+one `docker run` against that image (nothing is added to the image). That listing gives a
+fingerprint. After every migrate that succeeds, cairn remembers the fingerprint in
+`/run/cairn/fixtures-synced`; it forgets it just before every migrate starts. `reconcile` adds
+`--skip-fixtures` to the migrate it already runs only when **all** of these hold:
 
-- both listings were read;
-- no file under any app's `fixtures/` folder was added, changed or deleted;
-- the `frappe` app's version is unchanged, because the import code belongs to Frappe. Brian
-  judged on 2026-12-25 that comparing the version is enough.
+- the listing was read;
+- the image has at least one fixture file;
+- its fingerprint is the one remembered, so no fixture file was added, changed or deleted since
+  the last migrate finished, and the `frappe` app's version is the same, because the import code
+  belongs to Frappe. Brian judged on 2026-12-25 that comparing the version is enough.
 
-In every other case it runs `bench migrate` exactly as today. Patches, the schema sync,
-customizations and the `after_migrate` hooks always run, so the gap that stopped the earlier
-proposal does not arise: only the step that reads the unchanged fixture files is left out.
+In every other case it runs `bench migrate` exactly as today, and says so when the listing could
+not be read. Patches, the schema sync, customizations and the `after_migrate` hooks always run,
+so the gap that stopped the earlier proposal does not arise: only the step that reads the
+unchanged fixture files is left out.
+
+**Why the baseline is the last migrate, not the running image** *(a correction after Brian's
+acceptance: the first version compared the two images, and a review of it found the flaw; it
+awaits Brian's confirmation).* The running image can hold fixtures the database never received.
+Image B's migrate fails before the fixture step, B is running, and image C has B's fixtures: B
+and C compare equal, the sync is skipped, and B's fixtures are never imported. A fingerprint that
+is cleared before a migrate and written only after one succeeds cannot be wrong that way: a
+failed migrate leaves nothing to compare with, so the next pass runs the full migrate. It also
+needs one listing, of the new image, instead of two.
 
 **It applies on both strategies,** recreate and hot swap (Brian, 2026-12-25). `BR-DEPLOY-016`
-covers both, and the saving is the same. A pass with no running image to list, a first deploy or
-a stack that is down, runs the full migrate.
+covers both, and the saving is the same. A pass with nothing remembered, such as a first deploy or
+the first pass after a reboot, runs the full migrate.
 
 **No operator patterns and no operator method.** Frappe defines which files the fixtures step
 reads, so cairn needs nothing from the operator to decide. The only database work is the migrate
@@ -81,6 +94,10 @@ it is a change.
 - **It skips nothing else.** `--skip-search-index` is not used: the rebuild is queued as a
   background job and costs the migrate no time. `--skip-failing` is never used, because it
   ignores failed patches.
+- **It cannot see a database restored behind its back.** The fingerprint is cairn's memory of
+  what its own migrates did. After a database is restored from a backup, or migrated by hand, it
+  may be wrong. A reboot clears it, since `/run` is tmpfs. Until then, set
+  `fixture_sync = "always"` for that deploy. The user docs say so.
 - **It does not read a changed `frappe` fork's code.** It compares Frappe's version, so a custom
   commit that leaves the version unchanged is missed.
 - **No partial migrate beyond this.** Nothing here runs a part of migrate by calling Frappe's

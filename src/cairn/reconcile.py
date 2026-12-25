@@ -44,7 +44,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import backoff, hold, registry
+from . import backoff, fixtures_synced, hold, registry
 from .descriptor import FIXTURE_SYNC_ALWAYS, Descriptor
 from .errors import ReconcileError, RegistryError
 from .reconcile_result import Probe, ReconcileResult, parse_tables
@@ -357,8 +357,9 @@ def converge(
         )
     reconcile_result.strategy = "recreate"
 
-    # Read before `up` replaces the containers: the running image is the one to compare with.
-    running = running_image_id(descriptor) if state.stack_up and not state.is_first_deploy else None
+    # Decided before `up`, so listing the image adds nothing to the time the site is down.
+    migrate, fixtures_fingerprint = migrate_arguments(descriptor, reconcile_result, report=report)
+
     report("Starting the stack")
     with reconcile_result.step("start"):
         compose_run(
@@ -371,7 +372,7 @@ def converge(
     # After every image enable, rollback included (BR-DEPLOY-016). Frappe owns the schema;
     # cairn only asks for the migration it already documents as the sole DB touch.
     report(f"Migrating {descriptor.site}")
-    migrate = migrate_arguments(descriptor, running, reconcile_result, report=report)
+    fixtures_synced.clear()  # the database is about to change
     with reconcile_result.step("migrate"):
         compose_run(
             descriptor,
@@ -379,6 +380,8 @@ def converge(
             MIGRATE_TIMEOUT_SECONDS,
             "running bench migrate",
         )
+    if fixtures_fingerprint is not None:
+        fixtures_synced.write(fixtures_fingerprint)
     reconcile_result.tables = touched_tables(descriptor)
 
     report("Verifying health")
@@ -496,9 +499,8 @@ def hot_swap(
         )
 
     report(f"Migrating {site} from the new image while the running stack keeps serving")
-    migrate = migrate_arguments(
-        descriptor, running_image_id(descriptor), reconcile_result, report=report
-    )
+    migrate, fixtures_fingerprint = migrate_arguments(descriptor, reconcile_result, report=report)
+    fixtures_synced.clear()  # the database is about to change
     with reconcile_result.step("migrate"):
         compose_run(
             descriptor,
@@ -506,6 +508,8 @@ def hot_swap(
             MIGRATE_TIMEOUT_SECONDS,
             "running bench migrate",
         )
+    if fixtures_fingerprint is not None:
+        fixtures_synced.write(fixtures_fingerprint)
     reconcile_result.tables = touched_tables(descriptor)
 
     with reconcile_result.step("start_new"):
@@ -667,6 +671,11 @@ def fixture_listing(image: str) -> dict[str, str] | None:
     output = _capture(
         ["docker", "run", "--rm", "--entrypoint", "sh", image, "-c", FIXTURE_LISTING_SCRIPT]
     )
+    return parse_fixture_listing(output)
+
+
+def parse_fixture_listing(output: str | None) -> dict[str, str] | None:
+    """Read the listing script's output: ``sha256  path`` lines, then Frappe's version line."""
     if not output:
         return None
     listing: dict[str, str] = {}
@@ -682,30 +691,32 @@ def fixture_listing(image: str) -> dict[str, str] | None:
 
 def migrate_arguments(
     descriptor: Descriptor,
-    running: str | None,
     reconcile_result: ReconcileResult,
     *,
     report: Callable[[str], None],
-) -> list[str]:
-    """The arguments after `bench --site <site>` for this pass's migrate (`BR-DEPLOY-028`).
+) -> tuple[list[str], str | None]:
+    """The arguments after `bench --site <site>` for this pass's migrate, and the fingerprint of
+    the new image's fixtures to remember once it succeeds (`BR-DEPLOY-028`).
 
-    ``["migrate", "--skip-fixtures"]`` when the running and the new image can both be listed, at
-    least one has a fixture file, none of them differs and Frappe's version is the same. Frappe's
-    fixture sync then has nothing new to import, and every other step of the migrate still runs.
-    Plain ``["migrate"]`` in every other case, including a first deploy (no *running* image) and
-    ``[deploy] fixture_sync = "always"``.
+    ``["migrate", "--skip-fixtures"]`` when the database already holds the new image's fixtures:
+    the new image can be listed, it has a fixture file, and its fingerprint is the one the last
+    successful migrate finished with. Frappe's fixture sync then has nothing new to import, and
+    every other step of the migrate still runs. Plain ``["migrate"]`` in every other case,
+    including ``[deploy] fixture_sync = "always"``, a listing that cannot be read, and a pass
+    that follows a failed migrate or a reboot, when nothing is remembered.
     """
-    if descriptor.deploy.fixture_sync == FIXTURE_SYNC_ALWAYS or running is None:
-        return ["migrate"]
-    old = fixture_listing(running)
-    new = fixture_listing(descriptor.reference)
-    if old is None or new is None or old != new:
-        return ["migrate"]
-    if not any(key != FRAPPE_VERSION_KEY for key in new):
-        return ["migrate"]  # no fixture files at all: nothing to leave out
-    report("  no fixture file changed, so the fixture sync is skipped")
-    reconcile_result.fixtures_skipped = True
-    return ["migrate", "--skip-fixtures"]
+    if descriptor.deploy.fixture_sync == FIXTURE_SYNC_ALWAYS:
+        return ["migrate"], None
+    listing = fixture_listing(descriptor.reference)
+    if listing is None:
+        report("  could not read the image's fixture files, so the full migrate runs")
+        return ["migrate"], None
+    current = fixtures_synced.fingerprint(listing)
+    if any(key != FRAPPE_VERSION_KEY for key in listing) and fixtures_synced.read() == current:
+        report("  no fixture file changed since the last migrate, so the fixture sync is skipped")
+        reconcile_result.fixtures_skipped = True
+        return ["migrate", "--skip-fixtures"], current
+    return ["migrate"], current
 
 
 def _app_list(image: str) -> list[str] | None:

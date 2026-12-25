@@ -21,6 +21,12 @@ Reworked from Jack O'Regan Kenny's PR #4, after Brian's review, and accepted by 
   `fixtures/*.json`. The draft runs `bench migrate --skip-fixtures` when no fixture file changed
   between the images, with a note each time. Patches, the schema sync, customizations and the
   `after_migrate` hooks still run.
+- **Correction after review (Claude's change, awaiting Brian's confirmation):** the first version
+  compared the running image with the new one. A failed migrate can leave the running image
+  holding fixtures the database never received, so the baseline is now a fingerprint, kept in
+  `/run`, of what the last successful migrate finished with. It is cleared before each migrate
+  and written after one succeeds. This also needs one image listing, not two, and the listing now
+  runs before the stack is replaced on the recreate path.
 - Brian settled the open points: both strategies, comparing Frappe's version is enough, a note
   and not a WARNING, an escape hatch (`[deploy] fixture_sync = "always"`), and to proceed
   without measuring. `W-055` keeps the measurement as a follow-up.

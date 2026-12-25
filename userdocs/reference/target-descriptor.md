@@ -105,21 +105,27 @@ Before you choose `hot-swap`, check these four points:
 
 A first deploy, or a stack that is not running, always uses `recreate`.
 
-With `fixture_sync = "when-changed"`, `reconcile` compares the running image with the new one.
-If no file in any app's `fixtures` folder differs and Frappe's version is the same, it runs
-`bench migrate --skip-fixtures`. The patches, the schema sync, customizations and the
+### Leaving out the fixture sync
+
+This applies to both strategies. With `fixture_sync = "when-changed"`, `reconcile` lists the new
+image's fixture files and Frappe's version, and remembers the result after each successful
+`bench migrate`. When the next image has the same fixture files and the same Frappe version, it
+runs `bench migrate --skip-fixtures`. The patches, the schema sync, customizations and the
 `after_migrate` hooks still run. Each time it leaves the fixtures out, `reconcile` says so. A
 site with many fixtures saves the time Frappe would spend importing them again.
 
-Skipping the sync changes one thing: a fixture record that someone edited in the Desk is no
-longer overwritten by the next deploy. Set `fixture_sync = "always"` to run the full migrate
-every time, as before.
+Two things change. A fixture record that someone edited in the Desk is no longer overwritten by
+the deploy. And `reconcile` remembers only what its own migrates did: after you restore a
+database from a backup, or run `bench migrate` by hand, set `fixture_sync = "always"` for the
+next deploy. A reboot also clears what it remembers, so the first deploy after one runs the full
+migrate. Set `fixture_sync = "always"` to run the full migrate every time.
 
 ### What `reconcile` prints when it finishes
 
 Every `reconcile` run that changes the stack ends with one line on stdout: `reconcile result`
 followed by JSON. It says whether the converge used `recreate` or `hot-swap`, which
-tables Frappe touched during `bench migrate`, and how long each step took.
+tables Frappe touched during `bench migrate`, whether it left the fixture sync out
+(`fixtures_skipped`), and how long each step took.
 Under the timer, the line is in the journal:
 
 ```bash
