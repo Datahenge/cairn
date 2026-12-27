@@ -81,6 +81,25 @@ parent takes 1,403 s. The cache mount was warm, so a cold cache would make the i
   no push. Docker's digest equals the image id; Podman's differs from its id. Whether the reference
   still resolves after the tag moves was not tested.
 
+## `required_apps` check (verified 2026-12-27; wording is Claude's, not yet read by Brian)
+
+Run in a throwaway container of the HRMS test image (Frappe, ERPNext and HRMS, `version-16`), no
+network, nothing kept:
+- `hrms/hooks.py` has `required_apps = ["frappe/erpnext"]`; Frappe and ERPNext declare none. Importing
+  `<app>.hooks` with the bench's Python returns it with no site and no database.
+- Entries can be `erpnext`, `frappe/erpnext`, a git URL, or any of those with `@branch`. Frappe's own
+  `parse_required_app_name` (`frappe/installer.py`) resolves the name locally; a snippet with the same
+  logic gave the right names.
+- A snippet that imports every app in `sites/apps.txt`, reads `required_apps`, and exits 1 for any
+  named app not in `apps.txt`: exit 0 with all three apps; exit 1 with "hrms requires
+  'frappe/erpnext', which is not in the manifest" when ERPNext was removed from `apps.txt`; exit 0
+  when only HRMS was removed.
+- Frappe's `install_app` installs each required app first, whatever the order in `apps.txt`, and
+  raises "App <name> not in apps.txt" when one is absent (read from source, not run). So the
+  manifest order of an app and its requirement does not matter to install; the absence does.
+- Not tested: Frappe `version-15` or earlier, an app whose `hooks.py` fails to import, a build with
+  the check in the real recipe.
+
 ## Not measured
 
 The cached recipe and the parent on Docker; a cold cache mount; a registry push without the unpack;

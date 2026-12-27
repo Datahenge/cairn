@@ -50,6 +50,7 @@ needed.
 | [CHANGELOG-2026-09-29-2.md](CHANGELOG-2026-09-29-2.md) | `docs/CHANGELOG.md` | Dated entries 2026-09-29 |
 | [CHANGELOG-2026-09-29-3.md](CHANGELOG-2026-09-29-3.md) | `docs/CHANGELOG.md` | Dated entries 2026-09-29 |
 | [CHANGELOG-2026-09-29-to-2026-11-17.md](CHANGELOG-2026-09-29-to-2026-11-17.md) | `docs/CHANGELOG.md` | Dated entries 2026-09-29 through 2026-11-17 |
+| [CHANGELOG-2026-11-20-to-2026-12-24.md](CHANGELOG-2026-11-20-to-2026-12-24.md) | `docs/CHANGELOG.md` | Dated entries 2026-11-20 through 2026-12-24 |
 
 ## Index — archived open-work
 

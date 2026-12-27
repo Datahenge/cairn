@@ -66,32 +66,25 @@ actually ran, cairn SHOULD tag the recipe's Containerfile's `builder` stage
 `cairn-cache/<image_name>:builder` (podman stores this as `localhost/…`). `--no-cache-tag`
 disables it.
 
-An untagged image invites deletion. The `builder` stage is untagged, **larger** than the
-final image (measured: 4.63 GB against 2.75 GB), and is what lets a rebuild skip
-`bench init` — so an administrator running `podman image list`, seeing `<none>`, and
-reaching for `prune` converts every later build into a cold one, with no error to explain
-it. A tag is a pointer: naming it changes no digest, creates no image, and costs no disk
-(measured at 0.762s, every step a cache hit).
+An untagged `builder` stage (measured 4.63 GB, against 2.75 GB for the final image) invites a
+`prune`, which turns every later build cold with no error. A tag is a pointer: it changes no
+digest and costs no disk (0.762 s, every step a cache hit).
 
 Constraints, each load-bearing:
 - **podman only.** Docker keeps build cache in a separate store rather than as images, so
   there is no stage to name and `--target` would make BuildKit **materialize** several GB
   that otherwise never exist. See the `ADR-027` amendment.
 - **Only after a build that ran** — never after a `BR-BUILD-014` short-circuit, and never as
-  a standalone verb. The pass is cheap *only* against a warm cache; if the stage has since
-  been pruned, the identical command is a full `bench init`. Confining it to the moment
-  after a real build is what guarantees the stage exists.
+  a standalone verb. The pass is cheap *only* against a warm cache; if the stage was pruned,
+  the identical command is a full `bench init`.
 - **The tagging pass MUST NOT pass `--no-cache`**, even when the build did. It exists to
   name what that build just produced.
-- **Best-effort.** A failure MUST NOT fail the build; the image is already built and
-  verified. It is reported, not raised.
+- **Best-effort.** A failure is reported, never raised: the image is already built.
 - The tag **moves** with each build, like `latest`. Superseded stages revert to untagged and
-  are then genuinely collectable — which is correct, and is why cairn does not tag per input
-  hash: that would identify them but pin every one of them forever. *(lessons §12, ADR-027,
+  become collectable; tagging per input hash would pin every one of them forever. *(lessons §12, ADR-027,
   ADR-032, BR-CLI-018)*
-- **With a parent image (`BR-BUILD-021`):** the stage tag above is unchanged and covers the
-  child's `builder` stage. The parent carries its own tag, `cairn-parent/<image_name>:<input hash>`
-  (one per hash, never untagged, bounded by retention), on Docker as well as podman.
+- **With a parent image (`BR-BUILD-021`):** this stage tag is unchanged. The parent carries its own tag
+  (`cairn-parent/<image_name>:<input hash>`, never untagged, bounded by retention), on Docker too.
 
 **`BR-BUILD-020`** *(keep download caches out of the committed layer; confirmed by Brian
 2026-12-26)* — The recipe's `bench init` step MUST NOT leave the package managers' download caches
@@ -104,19 +97,22 @@ input (`BR-BUILD-007`).
 
 Measured: the layer fell from 8.66 GB to 3.91 GB (`docs/technical/04i-lessons-image-build-time.md`).
 Constraints:
-- The mount's contents are build-host state outside any image, engine-managed, and safe to delete
-  (the next build is cold). cairn does not relocate or clean them. A fresh CI runner starts empty.
-- It works on Podman and, in a small test, on Docker. The cached recipe was not built on Docker.
+- The mount's contents are build-host state outside any image and safe to delete (the next build is
+  cold). cairn does not relocate or clean them. A fresh CI runner starts empty.
+- Works on Podman; a small test passed on Docker (the full recipe was not built there).
 
-**`BR-BUILD-021`** *(a parent image holds Frappe and ERPNext; decided 2026-12-26, `ADR-087`; not
-yet implemented)* — cairn MUST build a **parent image** holding the base system, Frappe and the
-manifest's ERPNext entry if it declares one, and MUST build the final image `FROM` it, so a build
-whose only change is to custom apps does not rerun Frappe's or ERPNext's clone, install or asset
-build. The parent's apps install before every custom app.
-- The parent's tag MUST be a hash of its own inputs only (the base build arguments, the Frappe
-  commit and the ERPNext commit), by the rules of `BR-BUILD-007` and `-008`; a custom-app commit
-  MUST NOT change it. The ERPNext entry is the app named `erpnext`. With none, or when a custom
-  app is listed before it (`BR-BUILD-003` forbids reordering), the parent is Frappe only, every app installs in the child in manifest order, and cairn MUST print a notice.
+**`BR-BUILD-021`** *(parent image; `ADR-087`, 2026-12-26, apps rule 2026-12-27; not yet implemented)* — cairn MUST build a **parent
+image** holding the base system, Frappe and the manifest's leading run of apps pinned to a tag, and
+MUST build the final image `FROM` it, so a build whose only change is to later apps does not rerun
+Frappe's or the earlier apps' clone, install or asset build. The parent's apps install before every
+other app.
+- **Which apps (Brian, 2026-12-27):** none is special by name, ERPNext included. A tag-pinned app is
+  frozen by convention. Apps join the parent in manifest order while each is pinned to a tag; the
+  **first branch-pinned app is the break point**, and it and every app after it install in the
+  child, tag-pinned ones too (`BR-BUILD-003` forbids reordering). A raw commit is not a ref
+  (`BR-BUILD-005`). cairn MUST print a notice when a branch-pinned app precedes a tag-pinned one.
+- The parent's tag MUST be a hash of its own inputs only (the base build arguments and the commits
+  of Frappe and the parent's apps, `BR-BUILD-007` and `-008`); a child app's commit MUST NOT change it.
 - The child's `FROM` MUST name the parent by digest, not by tag.
 - The parent MUST live on the build host only; a registry push waits for a later decision.
 - The local tag is `cairn-parent/<image_name>:<input hash>`, one per hash, so a prune does not
@@ -131,9 +127,15 @@ build. The parent's apps install before every custom app.
 **`BR-BUILD-022`** *(a dependency conflict fails the build; requested by Brian 2026-12-26)* —
 After the apps are installed, the build MUST run `uv pip check` against the bench environment and
 MUST fail when it reports a conflict, with uv's message in the output. A conflict is otherwise
-silent: a test app pinning `Werkzeug==2.3.8` built with exit 0 and replaced the Werkzeug 3.1.9 Frappe
-needs. The check took about 70 ms and passed clean builds (`docs/technical/04i-lessons-image-build-time.md`).
+silent: a test app pinning `Werkzeug==2.3.8` built with exit 0 (`docs/technical/04i-lessons-image-build-time.md`).
 With a parent image it runs after the child's apps.
+
+**`BR-BUILD-023`** *(a missing required app fails the build; Brian 2026-12-27)* — After
+the apps install, the build MUST read each installed app's `required_apps` hook and MUST fail,
+naming both apps, when a required app is not among the installed apps. cairn MUST NOT resolve or add
+apps itself: the manifest is the contract, so apps stay explicit and the image hash covers them.
+Order does not matter (Frappe's installer installs requirements first). It runs with `BR-BUILD-022`,
+after the child's apps. Verified: `04i-lessons-image-build-time.md`.
 
 ## Provenance
 

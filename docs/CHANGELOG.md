@@ -9,6 +9,22 @@ code changes live in git history.
 
 ---
 
+## 2026-12-27 (the parent holds the leading tag-pinned apps, not "ERPNext")
+
+- **Brian decided:** no app is special by name. The parent holds Frappe plus the leading run of apps
+  pinned to a tag; the first branch-pinned app is the break point, and it and every later app build
+  in the child. Tag only: a raw commit is not a supported ref (`W-056`, deferred). `BR-BUILD-021` and
+  `ADR-087` reworded (the wording is Claude's, not yet read by Brian); the earlier "app named
+  `erpnext`" entry below is superseded.
+- **Also decided:** the child builds assets once with `bench build` at the end; Docker and Podman
+  both supported; a post-install check that every installed app's `required_apps` is in the
+  manifest (Claude's recommendation, accepted). Verified in a container, then written as
+  `BR-BUILD-023` (wording Claude's, not yet read by Brian); details in `04i-lessons-image-build-time.md`.
+- **Code:** `tagging.parent_apps` and `parent_notice` follow the new rule; `PARENT_APP_NAME` removed;
+  tests updated.
+
+---
+
 ## 2026-12-27 (retention N = 2 confirmed; `BR-BUILD-015` extended for the parent)
 
 - **Brian confirmed N = 2** (`BR-BUILD-021`, `ADR-087`): `prune` keeps the newest two parents per
@@ -200,108 +216,6 @@ cairn's own version should follow the Frappe major was parked by Brian as low pr
 
 ---
 
-## 2026-12-24 (five workstream plans written)
-
-Five plans in `docs/plans/`, one per topic, so a fresh session can resume one without this
-session's context: `pr-triage-and-credit.md`, `hot-swap-follow-through.md`,
-`asset-caching-and-proxy-decisions.md`, `app-subfolder-pr6.md`,
-`housekeeping-and-release-hygiene.md`. Each separates what Brian settled from Claude's
-unconfirmed recommendations. Routed from the `AGENTS.md` unfinished-work section and
-`ai/CURRENT_CONTEXT.md`. No decisions were made by writing them.
-
----
-
-## 2026-12-24 (`docs/scratch/` exempt from the word limit and link checks)
-
-Methodology change at Brian's request. `ai/tools/docs_check.py` now skips `docs/scratch/` for
-`DOC001`, `DOC002` and `DOC005`; `tests/test_docs_check.py` covers it and
-`docs/technical/01-documentation-conventions.md` says so. Reason: the 2200-word default applied
-to working notes, and fitting the `W-048` review under it cost detail. This also stops the
-long-standing broken-link errors in `docs/scratch/workflow.md`. Not changed: the status header,
-the promote-or-delete rule, or the foundation project's `tools/docs_check.py`, which is a
-separately derived tool.
-
----
-
-## 2026-12-24 (`W-051` details settled)
-
-Brian set the `W-051` log tail at the last 100 lines (Claude had suggested 50) and agreed the
-rest: every started candidate, stderr and journal only. The sentence in `ADR-081` saying the
-failure webhook may carry the logs was struck (payload has no logs; they could leak secrets to
-an outside URL). Implementation waits until Brian has reviewed PR #5.
-
----
-
-## 2026-12-24 (`ADR-081` accepted)
-
-Brian accepted the opt-in hot swap. `ADR-081` is now `authoritative` with a "Decided" line;
-`BR-DEPLOY-025`'s marker, the ADR README row and the implementation index row no longer say
-"awaiting Brian". `OPEN_DECISIONS.md` row is `implemented` (code merged upstream, not verified
-live). `W-048` is unblocked (`open`); its review is still not agreed. `AGENTS.md` now lists
-`W-051` and `W-044` as the remaining hot-swap work. The entry below recorded the open-point
-answers while `ADR-081` was still `exploratory`.
-
----
-
-## 2026-12-24 (`ADR-081` open points 2 and 3 answered)
-
-Brian confirmed two recommendations Claude made (the reasoning is in `ADR-081`, "Decisions
-recorded 2026-12-24"). `ADR-081` stays `exploratory`: Brian has not yet said he accepts the
-hot swap itself.
-
-- **Point 2, the 30 second stop grace:** stays a constant (`STOP_GRACE_SECONDS`); no descriptor
-  key. If a need appears, prefer reading the compose file's `stop_grace_period`. `W-048` item 4
-  (per-service graces) is to be ruled on in the same pass; not accepted by this answer.
-- **Point 3, a candidate that never answers:** still removed (consistent with "never roll
-  back"), but its logs are captured first and included in the failure report. `BR-DEPLOY-025`
-  gains that clause; implementation is the new **`W-051`** (open, no code yet).
-- `OPEN_DECISIONS.md`, `OPEN_WORK.md` (`W-048` note, `W-051`) and `AGENTS.md` updated.
-
----
-
-## 2026-12-24 (ADR renumbering to avoid a collision with open pull requests)
-
-Open pull requests #2 to #5 on `version-16` (a downstream team's branches, none merged) use
-`ADR-082`, `ADR-083` and `ADR-084` for the reconcile result, the retry back-off and the
-migrate-only-what-changed decisions. This branch had already used `ADR-082` and `ADR-083`.
-Brian chose to move this branch's two ADRs rather than ask the PR author to renumber.
-
-- `ADR-082` (asset cache policy) is now **`ADR-085`**; `ADR-083` (how traffic reaches the
-  frontend) is now **`ADR-086`**. Files renamed with `git mv`; every reference updated in
-  `AGENTS.md`, this file, `04h-lessons-frappe-asset-caching.md`, `docs/adr/README.md`,
-  `OPEN_DECISIONS.md` and `OPEN_WORK.md`. The 2026-11-20 entry below was rewritten to the new numbers.
-- Work items moved the same way (Brian's request): the same pull requests add `W-045` (#2 and
-  #6), `W-046` (#3) and `W-047` (#4), which collided with this branch's `W-045` to `W-047`.
-  Ours are now **`W-048`** (hot-swap follow-ons review), **`W-049`** (incremental build) and
-  **`W-050`** (CDN verification); references updated in `AGENTS.md`, `OPEN_WORK.md`,
-  `ADR-085` and the 2026-11-20 entry below. Not fixable here: #2 and #6 both claim `W-045`
-  between themselves.
-
----
-
-## 2026-11-20 (stale app JavaScript after a deploy; `ADR-085` proposed)
-
-A client's users kept running an app's old form script for hours after a correct deploy. The
-cause is shared by every cairn target serving an app that lists plain `/assets/...` paths in
-`app_include_js`: those URLs never change, and the recipe's frontend sends no `Cache-Control`,
-so a CDN or browser picks its own lifetime (4 hours behind Cloudflare). Nothing here is accepted.
-
-- **Lessons:** `docs/technical/04h-lessons-frappe-asset-caching.md` (new), indexed in
-  `04-lessons-learned.md`.
-- **`ADR-085`** (new, `exploratory`, `needs_user`): the frontend sends `immutable` for hashed
-  bundles and `no-cache` for other `/assets` files. Queued in `docs/open/OPEN_DECISIONS.md`.
-- **`W-048`** (blocked on `ADR-081`): five hot-swap follow-ons seen in a downstream fork of
-  `reconcile.py`. **`W-049`** (deferred): incremental build that runs `bench build`.
-  **`W-050`** (blocked on `ADR-085`): verify CDN behaviour, then document it.
-- **`ADR-081`, first open point answered (Brian):** a few seconds of mixed versions during a hot
-  swap is acceptable; no paired blue/green for now. The ADR stays `exploratory`; two points remain.
-- **`ADR-086`** (new, `exploratory`, `needs_user`): how traffic reaches the frontend, `none`,
-  `bundled` or `external`, from Brian's three host cases. Queued in `docs/open/OPEN_DECISIONS.md`.
-- **Client names removed** from the working tree (docs, archive, two `reconcile.py` comments,
-  two test fixtures), replaced by generic wording. Git history is unchanged.
-
----
-
 ## Archived entries
 
 Older entries are moved out once this file grows past its word-count budget
@@ -324,3 +238,4 @@ contiguous range, newest-first within it same as here.
 - [CHANGELOG-2026-09-29-2.md](archive/CHANGELOG-2026-09-29-2.md)
 - [CHANGELOG-2026-09-29-3.md](archive/CHANGELOG-2026-09-29-3.md)
 - [CHANGELOG-2026-09-29-to-2026-11-17.md](archive/CHANGELOG-2026-09-29-to-2026-11-17.md)
+- [CHANGELOG-2026-11-20-to-2026-12-24.md](archive/CHANGELOG-2026-11-20-to-2026-12-24.md)

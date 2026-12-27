@@ -59,10 +59,21 @@ Brian accepted all five on 2026-12-26.
    after the apps install: `BR-BUILD-022`.)*
 
 Brian also agreed on 2026-12-26, in answer to the three points Claude raised: the parent holds
-Frappe plus the manifest's ERPNext entry if it has one, and installs before every custom app; its
+Frappe plus the manifest's ERPNext entry if it has one, and installs before every custom app (this
+rule on apps was **changed by Brian on 2026-12-27**, see below); its
 local tag is `cairn-parent/<image_name>:<input hash>`, one per hash; and **a retention rule is
 required**, so parents cannot consume the disk (the count, and the key in `[retention]`, are in
 `BR-BUILD-021`; the default of 2 was confirmed by Brian on 2026-12-27).
+
+**Which apps the parent holds (Brian, 2026-12-27; replaces the ERPNext rule above):** no app is
+special by name. The parent holds Frappe plus the leading run of manifest apps pinned to a **tag**
+(frozen by convention). The first app pinned to a branch is the break point: it and every app after
+it build in the child, in manifest order, tag-pinned ones included, because the manifest is never
+reordered. Pinning is an efficiency rule, not a correctness rule: the parent's hash covers the
+resolved commits, so a moved ref gives a new parent, not a wrong one. A raw commit SHA is not a
+supported ref (`ADR-015`; logged as `W-056`). Brian also decided on 2026-12-27: the child builds
+assets once with `bench build` at the end; Docker and Podman are both supported, with any extra
+Docker step documented and not designed around.
 
 `BR-BUILD-020`'s cache mount applies to both the parent's build and the child's.
 
