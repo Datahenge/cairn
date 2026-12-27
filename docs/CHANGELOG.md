@@ -9,6 +9,38 @@ code changes live in git history.
 
 ---
 
+## 2026-12-26 (cache mount, dependency check, parent-image details, lessons document: `BR-BUILD-020`, `-021`, `-022`, `ADR-087`)
+
+- **`BR-BUILD-020`:** Brian confirmed the requirement and accepted the mechanism (`OQ-010`
+  resolved and removed): a build cache mount `--mount=type=cache,id=cairn-yarn-uv,target=/home/frappe/.cache,uid=1000,gid=1000`
+  on the `bench init` step. The `id` keeps cairn's cache apart from other tools'. Measured on one
+  laptop, one build each: layer 8.66 GB to 3.91 GB, cold build 2,020 s to 1,403 s.
+- **`ADR-087`, `BR-BUILD-021`:** Brian accepted a cairn-built parent image with Frappe and ERPNext
+  (tag a hash of its own inputs, the child's `FROM` by digest, local only, rebuilt rather than
+  patched). He then agreed that the parent holds the manifest's ERPNext entry if any and installs
+  first, that its tag is `cairn-parent/<image_name>:<input hash>`, and that **a retention rule is
+  required** so parents cannot fill the disk; the default of keeping 2 is Claude's suggestion.
+  `ADR-004` is amended in one place. **Not implemented.**
+- **`OQ-011`** keeps one open point: dependency-conflict detection. A toy-app test showed a
+  conflict is silent (`get-app` exits 0 while uv downgrades Frappe's Werkzeug), so Claude
+  recommends `uv pip check` after the apps install; Brian has not answered.
+- **Code, same day:** the `Containerfile`'s `bench init` step now carries the cache mount, with one
+  test. The full recipe was not rebuilt with the final line (the measured builds used the mount
+  without `id`); the `id` form was checked on a small image on Podman and Docker. A cache mount with
+  an `id` is a new cache, so the first build after this change is cold and the old unnamed cache
+  directory on a build host is no longer used.
+- **`BR-BUILD-022`** (Brian asked for it, answering `OQ-011`, now removed): the `bench init` step runs
+  `uv pip check` after the apps install and fails the build on a conflict. Verified with the same
+  snippet in a small child build (a conflicting app fails, a clean one passes); the full recipe was
+  not rebuilt with it.
+- **New:** `docs/technical/04i-lessons-image-build-time.md` holds the measurements (phases, the
+  layer's contents, the cache mount, three parent-image app builds, Docker 29.10.2 results). The
+  requirements link to it instead of carrying tables.
+- The wording of `ADR-087` and `BR-BUILD-021` was written after Brian's acceptance of the points;
+  he has not read it.
+
+---
+
 ## 2026-12-25 (the fixture sync is skipped when unchanged, `ADR-084`, `BR-DEPLOY-028`)
 
 Reworked from Jack O'Regan Kenny's PR #4, after Brian's review, and accepted by Brian.

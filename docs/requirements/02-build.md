@@ -6,11 +6,11 @@ purpose: BR-BUILD requirements — building a custom ERPNext image from a manife
 
 # BR-BUILD — Image Build Requirements
 
-_Status: **approved** 2026-07-21 (living — may be revised via CHANGELOG) · Last updated: 2026-08-05_
+_Status: **approved** 2026-07-21 (living — may be revised via CHANGELOG) · Last updated: 2026-12-26_
 
 Requirements for building a custom ERPNext image from a manifest, using cairn's own owned
 `custom/Containerfile` recipe. Conventions: see `/CLAUDE.md`. Decisions cited:
-`ADR-004`, `ADR-009`, `ADR-011`, `ADR-015`, `ADR-052`, `ADR-059`, `ADR-061`.
+`ADR-004`, `ADR-009`, `ADR-011`, `ADR-015`, `ADR-052`, `ADR-059`, `ADR-061`, `ADR-087`.
 
 ---
 
@@ -89,6 +89,53 @@ Constraints, each load-bearing:
   are then genuinely collectable — which is correct, and is why cairn does not tag per input
   hash: that would identify them but pin every one of them forever. *(lessons §12, ADR-027,
   ADR-032, BR-CLI-018)*
+
+**`BR-BUILD-020`** *(keep download caches out of the committed layer; confirmed by Brian
+2026-12-26)* — The recipe's `bench init` step MUST NOT leave the package managers' download caches
+(yarn and uv, under the build user's `~/.cache`) in the layer it commits: the final image never uses
+them (its `backend` stage copies only `/home/frappe/frappe-bench`). The mechanism is a build cache
+mount, `--mount=type=cache,id=cairn-yarn-uv,target=/home/frappe/.cache,uid=1000,gid=1000`, on that
+step; the `id` keeps cairn's cache apart from other tools' caches that share the target path. The
+change MUST NOT alter what ends up in the bench directory, and MUST NOT change the cache-busting
+input (`BR-BUILD-007`).
+
+Measured (one laptop, one build each; `docs/technical/04i-lessons-image-build-time.md`): the layer
+fell from 8.66 GB to 3.91 GB and a cold build from 2,020 s to 1,403 s; a rebuild after one changed
+input took 879 s. Constraints:
+- The mount's contents are build-host state outside any image, engine-managed, and safe to delete
+  (the next build is cold). cairn does not relocate or clean them. A fresh CI runner starts empty.
+- It works on Podman and, in a small test, on Docker. The cached recipe was not built on Docker.
+- Engine-specific `id` handling was not tested on either engine.
+
+**`BR-BUILD-021`** *(a parent image holds Frappe and ERPNext; decided 2026-12-26, `ADR-087`; not
+yet implemented)* — cairn MUST build a **parent image** holding the base system, Frappe and the
+manifest's ERPNext entry if it declares one, and MUST build the final image `FROM` it, so a build
+whose only change is to custom apps does not rerun Frappe's or ERPNext's clone, install or asset
+build. The parent's apps install before every custom app.
+- The parent's tag MUST be a hash of its own inputs only (the base build arguments, the Frappe
+  commit and the ERPNext commit), by the rules of `BR-BUILD-007` and `-008`; a custom-app commit
+  MUST NOT change it. With no ERPNext in the manifest the parent is Frappe only.
+- The child's `FROM` MUST name the parent by digest, not by tag.
+- The parent MUST live on the build host only; a registry push is out of scope until a later decision.
+- The local tag is `cairn-parent/<image_name>:<input hash>`, one per hash, so a prune does not
+  collect a parent and different pins coexist.
+- **Retention (Brian: a rule is required, so parents cannot fill the disk):** `cairn-build prune`
+  MUST keep only the newest N parents per image name and remove the rest. N is a count, never an
+  age (`BR-CFG-016`'s reason); it joins the `[retention]` table. The default of **2** is Claude's
+  suggestion and awaits Brian's confirmation. A parent is about 5 GB.
+- When an app's requirements conflict with the parent's dependency set, cairn MUST rebuild the
+  parent, never patch it in place. `BR-BUILD-022` is how a conflict is found.
+- Provenance (`BR-BUILD-011`) MUST record which parent the image was built from.
+
+Measured on the same laptop (`docs/technical/04i-lessons-image-build-time.md`): an app rebuild on a
+parent took 4 s, 14 s and 265 s for three apps, against 1,403 s for a full cold build.
+
+**`BR-BUILD-022`** *(a dependency conflict fails the build; requested by Brian 2026-12-26)* —
+After the apps are installed, the build MUST run `uv pip check` against the bench environment and
+MUST fail when it reports a conflict, with uv's message in the output. A conflict is otherwise
+silent: a test app pinning `Werkzeug==2.3.8` built with exit 0 and replaced the Werkzeug 3.1.9 Frappe
+needs. The check took about 70 ms and passed clean builds (`docs/technical/04i-lessons-image-build-time.md`).
+With a parent image it runs after the child's apps.
 
 ## Provenance
 

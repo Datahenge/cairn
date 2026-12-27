@@ -17,3 +17,9 @@ base that has changed underneath us — fatal to reproducibility/rollback. `cust
 pins Python/Node/wkhtmltopdf ourselves and is deterministic. Its only cost (slower
 first build) is absorbed by the buildx layer cache, since the base stage only
 rebuilds when base args change, not when apps change.
+
+**Amended 2026-12-26 by `ADR-087`:** the cost line above ("slower first build, absorbed by the
+buildx layer cache") no longer stands alone. A custom-app change used to rerun Frappe's whole
+build; `ADR-087` adds a cairn-built, cairn-pinned parent image holding Frappe and ERPNext, and
+builds the final image `FROM` it. The strategy is still `custom`: nothing is built `FROM`
+upstream's mutable tags.
