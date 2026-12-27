@@ -77,28 +77,16 @@ parent takes 1,403 s. The cache mount was warm, so a cold cache would make the i
   same was not tested.
 - **A local `git clone` of a directory fails on overlay storage** (hardlinks); a test repository
   needs a `file://` URL.
-- **A locally built image can be named `FROM <name>@sha256:<digest>`** on Podman and on Docker, with
-  no push. Docker's digest equals the image id; Podman's differs from its id. Whether the reference
-  still resolves after the tag moves was not tested.
-
-## `required_apps` check (verified 2026-12-27; wording is Claude's, not yet read by Brian)
-
-Run in a throwaway container of the HRMS test image (Frappe, ERPNext and HRMS, `version-16`), no
-network, nothing kept:
-- `hrms/hooks.py` has `required_apps = ["frappe/erpnext"]`; Frappe and ERPNext declare none. Importing
-  `<app>.hooks` with the bench's Python returns it with no site and no database.
-- Entries can be `erpnext`, `frappe/erpnext`, a git URL, or any of those with `@branch`. Frappe's own
-  `parse_required_app_name` (`frappe/installer.py`) resolves the name locally; a snippet with the same
-  logic gave the right names.
-- A snippet that imports every app in `sites/apps.txt`, reads `required_apps`, and exits 1 for any
-  named app not in `apps.txt`: exit 0 with all three apps; exit 1 with "hrms requires
-  'frappe/erpnext', which is not in the manifest" when ERPNext was removed from `apps.txt`; exit 0
-  when only HRMS was removed.
-- Frappe's `install_app` installs each required app first, whatever the order in `apps.txt`, and
-  raises "App <name> not in apps.txt" when one is absent (read from source, not run). So the
-  manifest order of an app and its requirement does not matter to install; the absence does.
-- Not tested: Frappe `version-15` or earlier, an app whose `hooks.py` fails to import, a build with
-  the check in the real recipe.
+- **`FROM <name>@sha256:<digest>` is not enough on Docker (corrected 2026-12-27; wording is Claude's).**
+  The earlier note said a locally built image can be named that way on both engines. A repeat test on
+  Docker 29.10.2 (containerd store) found it fails ("pull access denied", Docker looked in a remote
+  registry) for a freshly built local image, and works only after some build has used that image by
+  tag. `<name>:<tag>@sha256:<digest>` works first time on Docker **and** Podman 5.4.2, and both
+  refuse a wrong digest. `cairn` uses that form (`parent_image_reference`). Podman needs the
+  `localhost/` prefix; its digest is `.Digest`, Docker's is `.Id`.
+- **`FROM ${PARENT_IMAGE}` with the default `parent` (a stage name) resolves on Podman and on Docker**
+  (a two-stage test file). With `PARENT_IMAGE` given, the unused `parent` stage is not built on
+  either engine.
 
 ## Not measured
 

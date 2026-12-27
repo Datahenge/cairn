@@ -201,14 +201,15 @@ class BuildPlan:
         return command
 
     def parent_image_reference(self, digest: str) -> str:
-        """Return the parent named by *digest*, for the child's ``FROM`` (`BR-BUILD-021`).
+        """Return the parent as ``<name>:<tag>@<digest>`` for the child's ``FROM`` (`BR-BUILD-021`).
 
-        podman keeps a local image under ``localhost/``; docker has no such prefix. A digest, not
-        the tag, so the same cairn inputs build the same child.
+        The digest is what pins it; the tag is kept because docker cannot resolve a bare
+        ``<name>@<digest>`` for an image that only exists locally until some build has used it
+        by tag (tested 2026-12-27). Both engines refuse a wrong digest. podman keeps a local
+        image under ``localhost/``; docker has no such prefix.
         """
-        repository = self.parent_reference.rpartition(":")[0]
         prefix = "localhost/" if self.engine_name == engine.PODMAN else ""
-        return f"{prefix}{repository}@{digest}"
+        return f"{prefix}{self.parent_reference}@{digest}"
 
     @property
     def cache_stage_reference(self) -> str:

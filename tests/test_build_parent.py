@@ -12,7 +12,6 @@ from cairn.config import App, BuildConfig, Frappe, Manifest
 from cairn.errors import BuildError
 from cairn.resolve import RefKind, Resolution, ResolvedRef
 
-PARENT = "cairn-parent/erpnext-btu-v16:0123456789ab"
 DIGEST = "sha256:" + "d" * 64
 
 
@@ -128,10 +127,10 @@ def test_the_final_command_names_the_parent_by_digest_when_given_one(planned):
 
 
 @pytest.mark.parametrize(("engine_name", "prefix"), [("podman", "localhost/"), ("docker", "")])
-def test_the_parent_reference_is_by_digest_not_by_tag(planned, engine_name, prefix):
+def test_the_parent_reference_carries_the_digest_after_the_tag(planned, engine_name, prefix):
     plan = build.BuildPlan(**{**planned.__dict__, "engine_name": engine_name})
 
-    assert plan.parent_image_reference(DIGEST) == f"{prefix}cairn-parent/erpnext-btu-v16@{DIGEST}"
+    assert plan.parent_image_reference(DIGEST) == f"{prefix}{planned.parent_reference}@{DIGEST}"
 
 
 def test_dry_run_shows_both_builds_and_never_the_token(planned, monkeypatch):
@@ -140,7 +139,7 @@ def test_dry_run_shows_both_builds_and_never_the_token(planned, monkeypatch):
 
     assert "parent image:" in report
     assert "parent build command:" in report
-    assert "PARENT_IMAGE=localhost/cairn-parent/erpnext-btu-v16@<parent-digest>" in report
+    assert "PARENT_IMAGE=localhost/cairn-parent/erpnext-btu-v16:" in report
     assert "ghp_secret" not in report
 
 
