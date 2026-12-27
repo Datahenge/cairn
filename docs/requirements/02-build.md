@@ -91,8 +91,7 @@ Constraints, each load-bearing:
   ADR-032, BR-CLI-018)*
 - **With a parent image (`BR-BUILD-021`):** the stage tag above is unchanged and covers the
   child's `builder` stage. The parent carries its own tag, `cairn-parent/<image_name>:<input hash>`
-  (one per hash, never untagged, bounded by retention), on Docker as well as podman. Detail:
-  `docs/technical/04i-lessons-image-build-time.md`.
+  (one per hash, never untagged, bounded by retention), on Docker as well as podman.
 
 **`BR-BUILD-020`** *(keep download caches out of the committed layer; confirmed by Brian
 2026-12-26)* — The recipe's `bench init` step MUST NOT leave the package managers' download caches
@@ -103,13 +102,11 @@ step; the `id` keeps cairn's cache apart from other tools' caches that share the
 change MUST NOT alter what ends up in the bench directory, and MUST NOT change the cache-busting
 input (`BR-BUILD-007`).
 
-Measured (one laptop, one build each; `docs/technical/04i-lessons-image-build-time.md`): the layer
-fell from 8.66 GB to 3.91 GB and a cold build from 2,020 s to 1,403 s; a rebuild after one changed
-input took 879 s. Constraints:
+Measured: the layer fell from 8.66 GB to 3.91 GB (`docs/technical/04i-lessons-image-build-time.md`).
+Constraints:
 - The mount's contents are build-host state outside any image, engine-managed, and safe to delete
   (the next build is cold). cairn does not relocate or clean them. A fresh CI runner starts empty.
 - It works on Podman and, in a small test, on Docker. The cached recipe was not built on Docker.
-- Engine-specific `id` handling was not tested on either engine.
 
 **`BR-BUILD-021`** *(a parent image holds Frappe and ERPNext; decided 2026-12-26, `ADR-087`; not
 yet implemented)* — cairn MUST build a **parent image** holding the base system, Frappe and the
@@ -118,9 +115,10 @@ whose only change is to custom apps does not rerun Frappe's or ERPNext's clone, 
 build. The parent's apps install before every custom app.
 - The parent's tag MUST be a hash of its own inputs only (the base build arguments, the Frappe
   commit and the ERPNext commit), by the rules of `BR-BUILD-007` and `-008`; a custom-app commit
-  MUST NOT change it. With no ERPNext in the manifest the parent is Frappe only.
+  MUST NOT change it. The ERPNext entry is the app named `erpnext`. With none, or when a custom
+  app is listed before it (`BR-BUILD-003` forbids reordering), the parent is Frappe only, every app installs in the child in manifest order, and cairn MUST print a notice.
 - The child's `FROM` MUST name the parent by digest, not by tag.
-- The parent MUST live on the build host only; a registry push is out of scope until a later decision.
+- The parent MUST live on the build host only; a registry push waits for a later decision.
 - The local tag is `cairn-parent/<image_name>:<input hash>`, one per hash, so a prune does not
   collect a parent and different pins coexist.
 - **Retention (Brian: a rule is required, so parents cannot fill the disk):** `cairn-build prune`

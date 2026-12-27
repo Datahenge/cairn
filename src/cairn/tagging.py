@@ -36,7 +36,7 @@ import hashlib
 import re
 from typing import Any
 
-from .resolve import Resolution
+from .resolve import Resolution, ResolvedRef
 
 #: Length of the short hex digest carried in tags and CACHE_BUST.
 DIGEST_LENGTH = 12
@@ -53,6 +53,13 @@ OWNED_TAG = "cairn-build-owned"
 #: `ADR-072`). Applied by the target role, not the build role; unlike `OWNED_TAG` it is never
 #: stripped by the role that applies it — only `cairn-adopt prune` (`BR-CLI-028`) releases it.
 ADOPT_OWNED_TAG = "cairn-adopt-owned"
+
+#: The app that goes into the parent image with Frappe, matched by manifest name
+#: (`BR-BUILD-021`; Brian, 2026-12-27).
+PARENT_APP_NAME = "erpnext"
+
+#: Local repository prefix of a parent image (`BR-BUILD-021`): ``cairn-parent/<image_name>:<hash>``.
+PARENT_REPOSITORY_PREFIX = "cairn-parent"
 
 _VERSION_REF_RE = re.compile(r"^version-(\d+)$")
 _TAG_UNSAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -72,6 +79,53 @@ def input_hash(resolution: Resolution, build_args: dict[str, Any]) -> str:
     """
     lines = [*_commit_lines(resolution), *_build_arg_lines(build_args)]
     return _digest(lines)
+
+
+def parent_apps(resolution: Resolution) -> tuple[ResolvedRef, ...]:
+    """Return the apps the parent image holds besides Frappe (`BR-BUILD-021`).
+
+    That is the manifest's ERPNext entry (the app named :data:`PARENT_APP_NAME`), and only when it
+    is the **first** app: the parent's apps install before every custom app, and `BR-BUILD-003`
+    forbids reordering the manifest. Otherwise the parent is Frappe only and every app installs
+    in the child, in manifest order.
+    """
+    if resolution.apps and resolution.apps[0].name == PARENT_APP_NAME:
+        return (resolution.apps[0],)
+    return ()
+
+
+def parent_notice(resolution: Resolution) -> str | None:
+    """Return the notice for an ERPNext entry the parent cannot hold, else None (`BR-BUILD-021`)."""
+    if parent_apps(resolution) or all(ref.name != PARENT_APP_NAME for ref in resolution.apps):
+        return None
+    return (
+        f"'{PARENT_APP_NAME}' is not the first app in the manifest, so the parent image holds "
+        "Frappe only and every app is installed in the final build, in manifest order. List "
+        f"'{PARENT_APP_NAME}' first to have it built once in the parent image."
+    )
+
+
+def parent_input_hash(resolution: Resolution, build_args: dict[str, Any]) -> str:
+    """Return the short hash of the parent image's own inputs (`BR-BUILD-021`).
+
+    Covers the Frappe commit, the commit of each app in :func:`parent_apps`, and the effective
+    build args (`BR-BUILD-010`), by the rules of `BR-BUILD-007` and `-008`. A custom app never
+    enters it, so a custom-app commit cannot change it. The leading ``kind=parent`` line keeps
+    this digest apart from an image's :func:`input_hash` of the same lines.
+    """
+    refs = (resolution.frappe, *parent_apps(resolution))
+    lines = [
+        "kind=parent",
+        *(f"{ref.name}={ref.commit}" for ref in refs),
+        *_build_arg_lines(build_args),
+    ]
+    return _digest(lines)
+
+
+def parent_tag(image_name: str, resolution: Resolution, build_args: dict[str, Any]) -> str:
+    """Return the parent's local name ``cairn-parent/<image_name>:<hash>`` (`BR-BUILD-021`)."""
+    hashed = parent_input_hash(resolution, build_args)
+    return f"{PARENT_REPOSITORY_PREFIX}/{image_name}:{hashed}"
 
 
 def legible_slug(frappe_ref: str, series: str | None = None) -> str:

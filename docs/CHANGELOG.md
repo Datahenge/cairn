@@ -19,6 +19,14 @@ code changes live in git history.
   Docker as well as podman. Still not implemented.
 - **Verified:** one cold build of the final `Containerfile` on Podman: exit 0, 1,417 s, `uv pip check`
   passed, layer 3.91 GB. Not run on Docker.
+- **`BR-BUILD-021` made exact (Brian, 2026-12-27):** the ERPNext entry is the app named `erpnext`.
+  When it is missing, or a custom app is listed before it (`BR-BUILD-003` forbids reordering), the
+  parent is Frappe only, every app installs in the child, and cairn prints a notice.
+- **Code, first module:** `tagging.parent_apps`, `parent_notice`, `parent_input_hash` and
+  `parent_tag` (`cairn-parent/<image_name>:<hash>`), with tests. Nothing builds or uses them yet.
+- A missing `---` rule after this entry broke `test_the_real_changelog_round_trips_byte_for_byte`; fixed.
+
+---
 
 ## 2026-12-26 (cache mount, dependency check, parent-image details, lessons document: `BR-BUILD-020`, `-021`, `-022`, `ADR-087`)
 

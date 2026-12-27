@@ -249,3 +249,83 @@ def test_the_environment_is_not_recoverable_by_reading_the_id():
 
     assert "production" not in identity
     assert len(identity) == tagging.DIGEST_LENGTH
+
+
+# --- the parent image (BR-BUILD-021) ----------------------------------------
+
+
+def _with_apps(*pairs: tuple[str, str]) -> Resolution:
+    return Resolution(
+        frappe=_ref("frappe", "a" * 40), apps=tuple(_ref(name, commit) for name, commit in pairs)
+    )
+
+
+def test_the_parent_holds_erpnext_when_it_is_the_first_app():
+    """BR-BUILD-021: the manifest's ERPNext entry goes into the parent."""
+    resolution = _resolution()
+
+    assert [ref.name for ref in tagging.parent_apps(resolution)] == ["erpnext"]
+    assert tagging.parent_notice(resolution) is None
+
+
+def test_a_custom_app_commit_does_not_change_the_parent_hash():
+    """BR-BUILD-021: a custom-app commit MUST NOT change the parent's tag."""
+    assert tagging.parent_input_hash(_resolution(), BUILD_ARGS) == tagging.parent_input_hash(
+        _resolution(btu_commit="d" * 40), BUILD_ARGS
+    )
+
+
+def test_a_frappe_erpnext_or_build_arg_change_changes_the_parent_hash():
+    """BR-BUILD-021: the parent's own inputs are Frappe, ERPNext and the build args."""
+    base = tagging.parent_input_hash(_resolution(), BUILD_ARGS)
+
+    assert base != tagging.parent_input_hash(_resolution(frappe_commit="d" * 40), BUILD_ARGS)
+    assert base != tagging.parent_input_hash(_resolution(erpnext_commit="d" * 40), BUILD_ARGS)
+    assert base != tagging.parent_input_hash(
+        _resolution(), {**BUILD_ARGS, "NODE_VERSION": "22.0.0"}
+    )
+
+
+def test_parent_build_arg_key_order_does_not_matter():
+    """BR-BUILD-021 with BR-BUILD-008: reordering [cairn.build] keys must not change the tag."""
+    reordered = dict(reversed(list(BUILD_ARGS.items())))
+
+    assert tagging.parent_input_hash(_resolution(), reordered) == tagging.parent_input_hash(
+        _resolution(), BUILD_ARGS
+    )
+
+
+def test_the_parent_hash_differs_from_the_image_hash():
+    """The `kind=parent` line keeps a parent's digest apart from an image's."""
+    resolution = _with_apps()
+
+    assert tagging.parent_input_hash(resolution, BUILD_ARGS) != tagging.input_hash(
+        resolution, BUILD_ARGS
+    )
+
+
+def test_no_erpnext_gives_a_frappe_only_parent_and_no_notice():
+    """BR-BUILD-021: with no ERPNext in the manifest the parent is Frappe only."""
+    resolution = _with_apps(("btu", "c" * 40))
+
+    assert tagging.parent_apps(resolution) == ()
+    assert tagging.parent_notice(resolution) is None
+
+
+def test_erpnext_after_a_custom_app_gives_a_frappe_only_parent_and_a_notice():
+    """BR-BUILD-021, BR-BUILD-003: apps are never reordered, so the parent stays Frappe only."""
+    resolution = _with_apps(("btu", "c" * 40), ("erpnext", "b" * 40))
+
+    assert tagging.parent_apps(resolution) == ()
+    assert "first app" in (tagging.parent_notice(resolution) or "")
+    # The ERPNext commit is then not a parent input.
+    assert tagging.parent_input_hash(resolution, BUILD_ARGS) == tagging.parent_input_hash(
+        _with_apps(("btu", "c" * 40), ("erpnext", "d" * 40)), BUILD_ARGS
+    )
+
+
+def test_the_parent_tag_shape():
+    """BR-BUILD-021: the local tag is cairn-parent/<image_name>:<input hash>."""
+    tag = tagging.parent_tag("erpnext-v16", _resolution(), BUILD_ARGS)
+
+    assert re.fullmatch(r"cairn-parent/erpnext-v16:[0-9a-f]{12}", tag)
