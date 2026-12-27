@@ -23,11 +23,11 @@ from __future__ import annotations
 import json
 import os
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
-from .config import Manifest
+from .config import App, Manifest
 
 #: The secret id the owned Containerfile mounts (`Containerfile:128`).
 SECRET_ID = "apps_json"
@@ -35,7 +35,18 @@ SECRET_ID = "apps_json"
 
 def entries(manifest: Manifest) -> list[dict[str, str]]:
     """Return the ``apps.json`` payload — apps in manifest order (BR-BUILD-003/004)."""
-    return [{"url": app.url, "branch": app.ref} for app in manifest.apps]
+    return app_entries(manifest.apps)
+
+
+def app_entries(apps: Sequence[App]) -> list[dict[str, str]]:
+    """Return the ``apps.json`` payload for *apps*, in the order given."""
+    return [{"url": app.url, "branch": app.ref} for app in apps]
+
+
+def render_apps(apps: Sequence[App]) -> str:
+    """Return the ``apps.json`` document for *apps*: the parent's or the final build's share
+    of the manifest (`BR-BUILD-021`). Same format and key order as :func:`render`."""
+    return json.dumps(app_entries(apps), indent=2, sort_keys=False) + "\n"
 
 
 def render(manifest: Manifest) -> str:
@@ -44,7 +55,7 @@ def render(manifest: Manifest) -> str:
     Trailing newline and stable key order keep the rendering byte-identical for identical
     input, so `--dry-run` output can be diffed (`BR-BUILD-012`).
     """
-    return json.dumps(entries(manifest), indent=2, sort_keys=False) + "\n"
+    return render_apps(manifest.apps)
 
 
 @contextmanager

@@ -21,7 +21,14 @@ code changes live in git history.
   manifest (Claude's recommendation, accepted). Verified in a container, then written as
   `BR-BUILD-023` (wording Claude's, not yet read by Brian); details in `04i-lessons-image-build-time.md`.
 - **Code:** `tagging.parent_apps` and `parent_notice` follow the new rule; `PARENT_APP_NAME` removed;
-  tests updated.
+  tests updated. Brian has since read the wording of `BR-BUILD-021`, `ADR-087` and `BR-BUILD-023`.
+- **Code, recipe and build (`BR-BUILD-021`, `-023`):** the `Containerfile` has a `parent` stage and a
+  `builder` stage `FROM ${PARENT_IMAGE}` (`bench get-app` per app, one `bench build`, `uv pip check`,
+  and the new `resources/check-required-apps.py`). `build.py` builds the parent first unless its tag
+  exists, passes it by digest, and splits `apps.json` and the cache bust; `--dry-run` shows both
+  commands. **Verified:** the child path (Podman, exit 0, 234 s); unit tests. **Not built:** the parent
+  stage with this wiring, the default `PARENT_IMAGE=parent`, Docker. Still to do: the provenance
+  label for the parent, `prune` retention, and a real parent plus child build.
 
 ---
 

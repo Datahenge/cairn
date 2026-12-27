@@ -51,6 +51,15 @@ KNOB_TO_BUILD_ARG = {
 #: Derived at build time, so it is not an *input* — excluded from the recorded args.
 CACHE_BUST_ARG = "CACHE_BUST"
 
+#: The parent image's reference and its cache bust: derived from the parent (`BR-BUILD-021`), so
+#: neither is an *input* and neither is recorded or hashed (as `CACHE_BUST_ARG`).
+PARENT_IMAGE_ARG = "PARENT_IMAGE"
+PARENT_CACHE_BUST_ARG = "PARENT_CACHE_BUST"
+DERIVED_ARGS = frozenset({CACHE_BUST_ARG, PARENT_IMAGE_ARG, PARENT_CACHE_BUST_ARG})
+
+#: The Containerfile stage that builds the parent image (`BR-BUILD-021`).
+PARENT_STAGE_TARGET = "parent"
+
 #: Frappe's source, supplied as build-args rather than via apps.json (`BR-BUILD-004`).
 FRAPPE_PATH_ARG = "FRAPPE_PATH"
 FRAPPE_BRANCH_ARG = "FRAPPE_BRANCH"
@@ -89,6 +98,12 @@ class BuildPlan:
     engine_name: str
     no_cache: bool = False
     plain_progress: bool = False
+    #: The parent image (`BR-BUILD-021`): local tag, its cache bust, its share of ``apps.json``
+    #: (``apps_json`` above is the final build's share), and the notice to print, if any.
+    parent_reference: str = ""
+    parent_cache_bust: str = ""
+    parent_apps_json: str = "[]\n"
+    parent_notice: str | None = None
 
     @property
     def owned_reference(self) -> str:
@@ -115,16 +130,24 @@ class BuildPlan:
         for the one thing that actually needs the token — the real build secret — and nothing
         else should call it.
         """
-        token = github_auth.github_token()
-        if not token:
-            return self.apps_json
-        entries = json.loads(self.apps_json)
-        for entry in entries:
-            entry["url"] = github_auth.authenticated(entry["url"], token)
-        return json.dumps(entries, indent=2, sort_keys=False) + "\n"
+        return _authenticated(self.apps_json)
 
-    def command(self, apps_json: Path, github_token: Path | None = None) -> list[str]:
+    @property
+    def parent_apps_json_secret(self) -> str:
+        """The parent build's ``apps.json``, with the token layered on as above."""
+        return _authenticated(self.parent_apps_json)
+
+    def command(
+        self,
+        apps_json: Path,
+        github_token: Path | None = None,
+        parent_image: str | None = None,
+    ) -> list[str]:
         """Return the engine invocation, with *apps_json* — and any token — mounted as secrets.
+
+        *parent_image* is the parent by digest (`BR-BUILD-021`), passed as ``PARENT_IMAGE`` so the
+        Containerfile's ``builder`` stage starts from it; without it the stage starts from the
+        Containerfile's own ``parent`` stage.
 
         *github_token* is omitted entirely when no token is configured, rather than passed as
         an empty file: a manifest with no private app builds without one and always has
@@ -138,6 +161,8 @@ class BuildPlan:
         for key, value in self.build_args.items():
             command += ["--build-arg", f"{key}={value}"]
         command += ["--build-arg", f"{CACHE_BUST_ARG}={self.cache_bust}"]
+        if parent_image:
+            command += ["--build-arg", f"{PARENT_IMAGE_ARG}={parent_image}"]
         for key, value in self.labels.items():
             command += ["--label", f"{key}={value}"]
         command += ["--secret", f"id={appsjson.SECRET_ID},src={apps_json}"]
@@ -152,6 +177,38 @@ class BuildPlan:
     def local_name(self) -> str:
         """The manifest's image name, without any registry or namespace."""
         return self.image_base.rpartition("/")[2]
+
+    def parent_command(self, apps_json: Path, github_token: Path | None = None) -> list[str]:
+        """Return the invocation that builds the parent image alone (`BR-BUILD-021`).
+
+        The same build args as the final build, with the parent's own cache bust; no labels yet
+        (provenance for the parent is a later step) and the parent's share of ``apps.json``.
+        ``--no-cache`` follows the build's, so a forced rebuild rebuilds the parent too.
+        """
+        command = [self.engine_name, "build", "--target", PARENT_STAGE_TARGET]
+        if self.plain_progress and self.engine_name == engine.DOCKER:
+            command.append("--progress=plain")
+        if self.no_cache:
+            command.append("--no-cache")
+        for key, value in self.build_args.items():
+            command += ["--build-arg", f"{key}={value}"]
+        command += ["--build-arg", f"{PARENT_CACHE_BUST_ARG}={self.parent_cache_bust}"]
+        command += ["--secret", f"id={appsjson.SECRET_ID},src={apps_json}"]
+        if github_token is not None:
+            command += ["--secret", f"id={github_auth.TOKEN_SECRET_ID},src={github_token}"]
+        command += ["--tag", self.parent_reference]
+        command += ["--file", str(self.containerfile), str(self.context)]
+        return command
+
+    def parent_image_reference(self, digest: str) -> str:
+        """Return the parent named by *digest*, for the child's ``FROM`` (`BR-BUILD-021`).
+
+        podman keeps a local image under ``localhost/``; docker has no such prefix. A digest, not
+        the tag, so the same cairn inputs build the same child.
+        """
+        repository = self.parent_reference.rpartition(":")[0]
+        prefix = "localhost/" if self.engine_name == engine.PODMAN else ""
+        return f"{prefix}{repository}@{digest}"
 
     @property
     def cache_stage_reference(self) -> str:
@@ -180,7 +237,7 @@ class BuildPlan:
     def render(self) -> str:
         """Return the human-readable dry-run report (`BR-BUILD-012`)."""
         lines = [
-            "apps.json (build secret, never a build-arg):",
+            "apps.json of the final build (build secret, never a build-arg):",
             *(f"  {line}" for line in self.apps_json.rstrip().splitlines()),
             "",
             "resolved inputs:",
@@ -193,8 +250,22 @@ class BuildPlan:
             "tags:",
             *(f"  {reference}" for reference in self.references),
             "",
+            "parent image:",
+            f"  {self.parent_reference}",
+            *(f"  apps.json: {self.parent_apps_json.strip()}".splitlines()),
+            *(["  notice: " + self.parent_notice] if self.parent_notice else []),
+            "",
             "provenance labels:",
             *(f"  {key}={value}" for key, value in self.labels.items()),
+            "",
+            "parent build command:",
+            "  "
+            + shlex.join(
+                self.parent_command(
+                    Path("<parent-apps.json>"),
+                    Path("<github-token>") if github_auth.github_token() else None,
+                )
+            ),
             "",
             "build command:",
             "  "
@@ -202,6 +273,7 @@ class BuildPlan:
                 self.command(
                     Path("<apps.json>"),
                     Path("<github-token>") if github_auth.github_token() else None,
+                    f"{self.parent_image_reference('<parent-digest>')}",
                 )
             ),
         ]
@@ -230,6 +302,8 @@ def plan(
     build_args = effective_build_args(manifest, containerfile, resolution)
     recorded = {key: value for key, value in build_args.items() if key != CACHE_BUST_ARG}
     primary, moving = tagging.tags(resolution, recorded, manifest.series)
+    held = len(tagging.parent_apps(resolution))
+    parent_reference = tagging.parent_tag(manifest.image_name, resolution, recorded)
 
     return BuildPlan(
         image_base=build_config.resolve_image_base(manifest.image_name),
@@ -239,12 +313,16 @@ def plan(
         cache_bust=tagging.cache_bust(resolution),
         labels=provenance_labels(manifest, resolution, recorded, primary, moving),
         resolution=resolution,
-        apps_json=appsjson.render(manifest),
+        apps_json=appsjson.render_apps(manifest.apps[held:]),
         context=vendor.build_context(),
         containerfile=containerfile,
         engine_name=selected,
         no_cache=no_cache,
         plain_progress=plain_progress,
+        parent_reference=parent_reference,
+        parent_cache_bust=parent_reference.rpartition(":")[2],
+        parent_apps_json=appsjson.render_apps(manifest.apps[:held]),
+        parent_notice=tagging.parent_notice(resolution),
     )
 
 
@@ -261,7 +339,7 @@ def effective_build_args(
     args = {
         key: value
         for key, value in vendor.containerfile_arg_defaults(containerfile).items()
-        if key != CACHE_BUST_ARG
+        if key not in DERIVED_ARGS
     }
     for knob, value in manifest.build.items():
         args[KNOB_TO_BUILD_ARG.get(knob, knob.upper())] = _as_arg(value)
@@ -327,6 +405,10 @@ def provenance_labels(
 def run(build_plan: BuildPlan, sink: Transcript | None = None) -> None:
     """Execute *build_plan*, raising :class:`BuildError` if the engine fails (BR-BUILD-009).
 
+    With a parent image (`BR-BUILD-021`) the parent is built first, unless one with the same
+    input hash already exists, and the final build starts from it by digest. A plan with no
+    ``parent_reference`` builds the Containerfile's own ``parent`` stage inside the one build.
+
     Without a *sink* the engine's output is inherited rather than captured, so a long
     build reports progress live at no cost. With one — attended use (`BR-CLI-016`) — the
     output is teed: still live on the terminal, and simultaneously into the transcript.
@@ -336,23 +418,35 @@ def run(build_plan: BuildPlan, sink: Transcript | None = None) -> None:
     token = github_auth.github_token()
     if not token:
         _notify(github_auth.unauthenticated_clone_warning(), sink)
+    if build_plan.parent_notice:
+        _notify(build_plan.parent_notice, sink)
 
-    refused: bool | None = None
     with ExitStack() as held:
-        apps_json = held.enter_context(appsjson.written(build_plan.apps_json_secret))
         # The same owner-only temporary file `apps.json` gets: the token exists on disk only
         # for the duration of this build, and only for this process's owner.
         github_token = held.enter_context(appsjson.written(token)) if token else None
-        command = build_plan.command(apps_json, github_token)
-        try:
-            if sink:
-                returncode, refused = _tee(command, sink)
-            else:
-                returncode = subprocess.run(command, check=False).returncode
-        except FileNotFoundError as exc:
-            raise BuildError(
-                f"`{build_plan.engine_name}` not found on PATH when starting the build."
-            ) from exc
+        parent_image: str | None = None
+        if build_plan.parent_reference:
+            parent_image = _build_parent(build_plan, held, github_token, token, sink)
+        apps_json = held.enter_context(appsjson.written(build_plan.apps_json_secret))
+        command = build_plan.command(apps_json, github_token, parent_image)
+        _run_engine(build_plan, command, token, sink)
+
+
+def _run_engine(
+    build_plan: BuildPlan, command: list[str], token: str | None, sink: Transcript | None
+) -> None:
+    """Run one engine build, raising :class:`BuildError` with the command quoted on failure."""
+    refused: bool | None = None
+    try:
+        if sink:
+            returncode, refused = _tee(command, sink)
+        else:
+            returncode = subprocess.run(command, check=False).returncode
+    except FileNotFoundError as exc:
+        raise BuildError(
+            f"`{build_plan.engine_name}` not found on PATH when starting the build."
+        ) from exc
 
     if returncode != 0:
         message = (
@@ -365,6 +459,56 @@ def run(build_plan: BuildPlan, sink: Transcript | None = None) -> None:
         if refused or (refused is None and not token):
             message = f"{github_auth.anonymous_refusal_hint()}\n\n{message}"
         raise BuildError(message)
+
+
+def parent_digest(build_plan: BuildPlan) -> str | None:
+    """Return the digest of the parent image, or None when it is not built (`BR-BUILD-021`).
+
+    podman's ``.Digest`` differs from its image id and is what ``FROM <name>@<digest>`` needs;
+    docker's image id is that digest (both checked 2026-12-26).
+    """
+    field = "{{.Digest}}" if build_plan.engine_name == engine.PODMAN else "{{.Id}}"
+    command = [
+        build_plan.engine_name,
+        "image",
+        "inspect",
+        "--format",
+        field,
+        build_plan.parent_reference,
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=False)
+    except FileNotFoundError as exc:
+        raise BuildError(f"`{build_plan.engine_name}` not found on PATH.") from exc
+    return result.stdout.strip() or None if result.returncode == 0 else None
+
+
+def _build_parent(
+    build_plan: BuildPlan,
+    held: ExitStack,
+    github_token: Path | None,
+    token: str | None,
+    sink: Transcript | None,
+) -> str:
+    """Build the parent image unless it exists, returning it named by digest (`BR-BUILD-021`).
+
+    An existing parent is the saving this whole design is for: same input hash, same parent.
+    ``--no-cache`` rebuilds it, as it rebuilds everything else.
+    """
+    digest = None if build_plan.no_cache else parent_digest(build_plan)
+    if digest:
+        _notify(f"Parent image {build_plan.parent_reference} already built.", sink)
+    else:
+        _notify(f"Building parent image {build_plan.parent_reference}.", sink)
+        apps_json = held.enter_context(appsjson.written(build_plan.parent_apps_json_secret))
+        _run_engine(build_plan, build_plan.parent_command(apps_json, github_token), token, sink)
+        digest = parent_digest(build_plan)
+        if not digest:
+            raise BuildError(
+                f"{build_plan.engine_name} reported success but {build_plan.parent_reference} "
+                "does not exist locally. Re-run the build to see the engine's output."
+            )
+    return build_plan.parent_image_reference(digest)
 
 
 def _notify(text: str, sink: Transcript | None) -> None:
@@ -507,3 +651,14 @@ def _as_arg(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
     return str(value)
+
+
+def _authenticated(apps_json: str) -> str:
+    """Return *apps_json* with the GitHub token layered onto private `github.com` URLs, if any."""
+    token = github_auth.github_token()
+    if not token:
+        return apps_json
+    entries = json.loads(apps_json)
+    for entry in entries:
+        entry["url"] = github_auth.authenticated(entry["url"], token)
+    return json.dumps(entries, indent=2, sort_keys=False) + "\n"
