@@ -812,3 +812,29 @@ def test_a_manifest_outside_the_canonical_home_carries_neither_label(monkeypatch
 
     assert f"{build.LABEL_NAMESPACE}.client" not in labels
     assert f"{build.LABEL_NAMESPACE}.manifest" not in labels
+
+
+# --- keep download caches out of the committed layer (BR-BUILD-020) ---------
+
+
+def test_bench_init_step_mounts_a_cache_over_the_download_caches():
+    """BR-BUILD-020: the step that runs `bench init` carries a cache mount on the build
+    user's ~/.cache, so yarn's and uv's downloads never enter the layer it commits."""
+    text = vendor.containerfile_path().read_text()
+    steps = [block for block in text.split("\nRUN ") if "bench init" in block]
+
+    assert len(steps) == 1
+    first_lines = steps[0].split(" && ", 1)[0]
+    mount = "--mount=type=cache,id=cairn-yarn-uv,target=/home/frappe/.cache,uid=1000,gid=1000"
+    assert mount in first_lines
+
+
+def test_bench_init_step_fails_the_build_on_a_dependency_conflict():
+    """BR-BUILD-022: after the apps install, the step runs `uv pip check` against the bench
+    environment, so a conflicting requirement fails the build instead of shipping silently."""
+    text = vendor.containerfile_path().read_text()
+    step = next(block for block in text.split("\nRUN ") if "bench init" in block)
+
+    assert "uv pip check --python /home/frappe/frappe-bench/env/bin/python" in step
+    assert step.index("bench init") < step.index("uv pip check")
+    assert step.index("uv pip check") < step.index("xargs rm -fr")

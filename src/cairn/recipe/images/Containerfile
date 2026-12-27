@@ -131,7 +131,16 @@ ARG CACHE_BUST=""
 # is present, a credential helper reads it from the mount on demand — the helper stores only
 # the *path* in .gitconfig, so no file cairn writes ever contains the token, and nothing has
 # to be scrubbed before the layer commits. The mount itself vanishes when this RUN ends.
-RUN --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=1000 \
+#
+# The cache mount keeps yarn's and uv's download caches (under ~/.cache) out of the layer this
+# RUN commits: the final image never uses them, and on one measured build they were 60% of the
+# layer. The mount's contents stay on the build host and are safe to delete (the next build is
+# cold). The id keeps this cache apart from any other tool's cache that shares the target path.
+#
+# After the apps install, `uv pip check` fails the build on a dependency conflict. Without it an
+# app's pinned requirement can silently replace a version Frappe needs (the build exits 0).
+RUN --mount=type=cache,id=cairn-yarn-uv,target=/home/frappe/.cache,uid=1000,gid=1000 \
+    --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=1000 \
     --mount=type=secret,id=github_token,target=/opt/frappe/github-token,uid=1000,gid=1000 \
   : "${CACHE_BUST}" && \
   if [ -s /opt/frappe/github-token ]; then \
@@ -152,6 +161,10 @@ RUN --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=1
     /home/frappe/frappe-bench && \
   cd /home/frappe/frappe-bench && \
   echo "{}" > sites/common_site_config.json && \
+  { uv pip check --python /home/frappe/frappe-bench/env/bin/python || { \
+      echo "error: the installed Python packages conflict (see above): an app's pinned" \
+           "requirement replaced a version another package needs. Change that requirement." >&2; \
+      exit 1; }; } && \
   find apps -mindepth 1 -path "*/.git" | xargs rm -fr
 
 FROM base AS backend
