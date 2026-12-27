@@ -89,6 +89,10 @@ Constraints, each load-bearing:
   are then genuinely collectable — which is correct, and is why cairn does not tag per input
   hash: that would identify them but pin every one of them forever. *(lessons §12, ADR-027,
   ADR-032, BR-CLI-018)*
+- **With a parent image (`BR-BUILD-021`):** the stage tag above is unchanged and covers the
+  child's `builder` stage. The parent carries its own tag, `cairn-parent/<image_name>:<input hash>`
+  (one per hash, never untagged, bounded by retention), on Docker as well as podman. Detail:
+  `docs/technical/04i-lessons-image-build-time.md`.
 
 **`BR-BUILD-020`** *(keep download caches out of the committed layer; confirmed by Brian
 2026-12-26)* — The recipe's `bench init` step MUST NOT leave the package managers' download caches
@@ -121,14 +125,10 @@ build. The parent's apps install before every custom app.
   collect a parent and different pins coexist.
 - **Retention (Brian: a rule is required, so parents cannot fill the disk):** `cairn-build prune`
   MUST keep only the newest N parents per image name and remove the rest. N is a count, never an
-  age (`BR-CFG-016`'s reason); it joins the `[retention]` table. The default of **2** is Claude's
-  suggestion and awaits Brian's confirmation. A parent is about 5 GB.
+  age (`BR-CFG-016`'s reason); it joins the `[retention]` table. The default is **2** (confirmed 2026-12-27).
 - When an app's requirements conflict with the parent's dependency set, cairn MUST rebuild the
   parent, never patch it in place. `BR-BUILD-022` is how a conflict is found.
 - Provenance (`BR-BUILD-011`) MUST record which parent the image was built from.
-
-Measured on the same laptop (`docs/technical/04i-lessons-image-build-time.md`): an app rebuild on a
-parent took 4 s, 14 s and 265 s for three apps, against 1,403 s for a full cold build.
 
 **`BR-BUILD-022`** *(a dependency conflict fails the build; requested by Brian 2026-12-26)* —
 After the apps are installed, the build MUST run `uv pip check` against the bench environment and

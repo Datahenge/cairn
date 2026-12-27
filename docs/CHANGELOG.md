@@ -9,6 +9,17 @@ code changes live in git history.
 
 ---
 
+## 2026-12-27 (retention N = 2 confirmed; `BR-BUILD-015` extended for the parent)
+
+- **Brian confirmed N = 2** (`BR-BUILD-021`, `ADR-087`): `prune` keeps the newest two parents per
+  image name.
+- **`BR-BUILD-015` extended** (Brian asked; the wording is Claude's, not yet read by Brian): the
+  `builder` stage tag is unchanged and podman only; the parent is protected by its own tag
+  `cairn-parent/<image_name>:<input hash>` (one per hash, bounded by retention), and is built on
+  Docker as well as podman. Still not implemented.
+- **Verified:** one cold build of the final `Containerfile` on Podman: exit 0, 1,417 s, `uv pip check`
+  passed, layer 3.91 GB. Not run on Docker.
+
 ## 2026-12-26 (cache mount, dependency check, parent-image details, lessons document: `BR-BUILD-020`, `-021`, `-022`, `ADR-087`)
 
 - **`BR-BUILD-020`:** Brian confirmed the requirement and accepted the mechanism (`OQ-010`

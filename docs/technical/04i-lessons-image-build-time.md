@@ -85,3 +85,17 @@ parent takes 1,403 s. The cache mount was warm, so a cold cache would make the i
 
 The cached recipe and the parent on Docker; a cold cache mount; a registry push without the unpack;
 `--resolve-deps`; why a downstream fork reports about 3 minutes for a full build.
+
+## The parent image and `BR-BUILD-015` (2026-12-27; wording is Claude's, not yet read by Brian)
+
+- The stage tag `cairn-cache/<image_name>:builder` stays as `BR-BUILD-015` states, podman only. With a
+  parent it covers the child's `builder` stage, which then holds only the custom apps.
+- The parent is not a stage to name. It is built as an image of its own and tagged
+  `cairn-parent/<image_name>:<input hash>`, so it is never `<none>` and a prune of untagged images
+  does not collect it. The stage tag **moves** with each build; a parent's tag is **one per input
+  hash** and parents coexist. What bounds them is the retention rule of `BR-BUILD-021` (newest N,
+  default 2), not `BR-BUILD-015`.
+- The parent is a named build result, not an intermediate stage, so it is built and tagged on
+  Docker as well as podman. Not yet built on Docker.
+- Measured: an app rebuild on a parent took 4 s, 14 s and 265 s for three apps, against 1,403 s for a
+  full cold build.

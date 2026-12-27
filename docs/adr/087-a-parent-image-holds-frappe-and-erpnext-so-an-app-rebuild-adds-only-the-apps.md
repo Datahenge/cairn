@@ -62,7 +62,7 @@ Brian also agreed on 2026-12-26, in answer to the three points Claude raised: th
 Frappe plus the manifest's ERPNext entry if it has one, and installs before every custom app; its
 local tag is `cairn-parent/<image_name>:<input hash>`, one per hash; and **a retention rule is
 required**, so parents cannot consume the disk (the count, and the key in `[retention]`, are in
-`BR-BUILD-021`; the default of 2 is Claude's suggestion, unconfirmed).
+`BR-BUILD-021`; the default of 2 was confirmed by Brian on 2026-12-27).
 
 `BR-BUILD-020`'s cache mount applies to both the parent's build and the child's.
 
@@ -73,8 +73,9 @@ required**, so parents cannot consume the disk (the count, and the key in `[rete
 - A parent exists per set of inputs, so a Frappe or ERPNext bump, or a base-argument change, costs
   one full build, as today.
 - `BR-BUILD-015` (the tagged `builder` stage that stops a prune from forcing a cold build) will
-  need to cover the parent, which is now what a prune would destroy. The rule and the parent's tag
-  name are `cairn-parent/<image_name>:<hash>`; Brian agreed on 2026-12-26.
+  be extended for the parent, which is now what a prune would destroy. The parent's own tag,
+  `cairn-parent/<image_name>:<hash>` (agreed 2026-12-26), already keeps it from being untagged, so
+  `BR-BUILD-015` says so and leaves its stage tag as it was (extended 2026-12-27).
 - Provenance (`BR-BUILD-011`) has to record which parent a build used.
 - The one extra moving part is the parent's lifecycle on the build host: it is cached state a
   maintainer can delete, which costs one full build and nothing else.
