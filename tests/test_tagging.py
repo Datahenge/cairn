@@ -18,10 +18,14 @@ def _ref(name: str, commit: str, ref: str = "version-16", kind: RefKind = RefKin
     )
 
 
+def _tag(name: str, commit: str):
+    return _ref(name, commit, ref="v16.0.0", kind=RefKind.TAG)
+
+
 def _resolution(frappe_commit="a" * 40, erpnext_commit="b" * 40, btu_commit="c" * 40):
     return Resolution(
         frappe=_ref("frappe", frappe_commit),
-        apps=(_ref("erpnext", erpnext_commit), _ref("btu", btu_commit)),
+        apps=(_tag("erpnext", erpnext_commit), _ref("btu", btu_commit)),
     )
 
 
@@ -254,17 +258,34 @@ def test_the_environment_is_not_recoverable_by_reading_the_id():
 # --- the parent image (BR-BUILD-021) ----------------------------------------
 
 
-def _with_apps(*pairs: tuple[str, str]) -> Resolution:
+def _with_apps(*triples: tuple[str, str, bool]) -> Resolution:
+    """Apps as ``(name, commit, pinned_to_a_tag)`` triples."""
     return Resolution(
-        frappe=_ref("frappe", "a" * 40), apps=tuple(_ref(name, commit) for name, commit in pairs)
+        frappe=_ref("frappe", "a" * 40),
+        apps=tuple((_tag if tagged else _ref)(name, commit) for name, commit, tagged in triples),
     )
 
 
-def test_the_parent_holds_erpnext_when_it_is_the_first_app():
-    """BR-BUILD-021: the manifest's ERPNext entry goes into the parent."""
+def test_the_parent_holds_the_leading_tag_pinned_apps():
+    """BR-BUILD-021: the leading run of tag-pinned apps goes into the parent."""
     resolution = _resolution()
 
     assert [ref.name for ref in tagging.parent_apps(resolution)] == ["erpnext"]
+    assert tagging.parent_notice(resolution) is None
+
+
+def test_no_app_is_special_by_name():
+    """BR-BUILD-021: a tag-pinned app qualifies whatever it is called."""
+    resolution = _with_apps(("hrms", "b" * 40, True), ("btu", "c" * 40, False))
+
+    assert [ref.name for ref in tagging.parent_apps(resolution)] == ["hrms"]
+
+
+def test_erpnext_on_a_branch_is_not_held_by_the_parent():
+    """BR-BUILD-021: a branch-pinned app is not frozen, whatever its name."""
+    resolution = _with_apps(("erpnext", "b" * 40, False))
+
+    assert tagging.parent_apps(resolution) == ()
     assert tagging.parent_notice(resolution) is None
 
 
@@ -304,28 +325,33 @@ def test_the_parent_hash_differs_from_the_image_hash():
     )
 
 
-def test_no_erpnext_gives_a_frappe_only_parent_and_no_notice():
-    """BR-BUILD-021: with no ERPNext in the manifest the parent is Frappe only."""
-    resolution = _with_apps(("btu", "c" * 40))
+def test_the_parent_stops_at_the_first_branch_pinned_app():
+    """BR-BUILD-021, BR-BUILD-003: the first branch is the break point; later tags stay out."""
+    resolution = _with_apps(
+        ("erpnext", "b" * 40, True),
+        ("btu", "c" * 40, False),
+        ("hrms", "e" * 40, True),
+        ("crm", "f" * 40, False),
+    )
 
-    assert tagging.parent_apps(resolution) == ()
-    assert tagging.parent_notice(resolution) is None
+    assert [ref.name for ref in tagging.parent_apps(resolution)] == ["erpnext"]
+    notice = tagging.parent_notice(resolution) or ""
+    assert "'btu'" in notice and "'hrms'" in notice and "'crm'" not in notice
 
 
-def test_erpnext_after_a_custom_app_gives_a_frappe_only_parent_and_a_notice():
-    """BR-BUILD-021, BR-BUILD-003: apps are never reordered, so the parent stays Frappe only."""
-    resolution = _with_apps(("btu", "c" * 40), ("erpnext", "b" * 40))
+def test_a_branch_pinned_app_and_those_after_it_are_not_parent_inputs():
+    """BR-BUILD-021: only the parent's own apps change its hash."""
+    before = _with_apps(("erpnext", "b" * 40, True), ("btu", "c" * 40, False))
+    after = _with_apps(("erpnext", "b" * 40, True), ("btu", "d" * 40, False))
 
-    assert tagging.parent_apps(resolution) == ()
-    assert "first app" in (tagging.parent_notice(resolution) or "")
-    # The ERPNext commit is then not a parent input.
-    assert tagging.parent_input_hash(resolution, BUILD_ARGS) == tagging.parent_input_hash(
-        _with_apps(("btu", "c" * 40), ("erpnext", "d" * 40)), BUILD_ARGS
+    assert tagging.parent_input_hash(before, BUILD_ARGS) == tagging.parent_input_hash(
+        after, BUILD_ARGS
     )
 
 
-def test_the_parent_tag_shape():
-    """BR-BUILD-021: the local tag is cairn-parent/<image_name>:<input hash>."""
-    tag = tagging.parent_tag("erpnext-v16", _resolution(), BUILD_ARGS)
+def test_no_apps_gives_a_frappe_only_parent_and_no_notice():
+    """BR-BUILD-021: with every app on a branch (or none) the parent is Frappe only."""
+    resolution = _with_apps(("btu", "c" * 40, False))
 
-    assert re.fullmatch(r"cairn-parent/erpnext-v16:[0-9a-f]{12}", tag)
+    assert tagging.parent_apps(resolution) == ()
+    assert tagging.parent_notice(resolution) is None

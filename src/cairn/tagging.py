@@ -54,10 +54,6 @@ OWNED_TAG = "cairn-build-owned"
 #: stripped by the role that applies it — only `cairn-adopt prune` (`BR-CLI-028`) releases it.
 ADOPT_OWNED_TAG = "cairn-adopt-owned"
 
-#: The app that goes into the parent image with Frappe, matched by manifest name
-#: (`BR-BUILD-021`; Brian, 2026-12-27).
-PARENT_APP_NAME = "erpnext"
-
 #: Local repository prefix of a parent image (`BR-BUILD-021`): ``cairn-parent/<image_name>:<hash>``.
 PARENT_REPOSITORY_PREFIX = "cairn-parent"
 
@@ -84,24 +80,35 @@ def input_hash(resolution: Resolution, build_args: dict[str, Any]) -> str:
 def parent_apps(resolution: Resolution) -> tuple[ResolvedRef, ...]:
     """Return the apps the parent image holds besides Frappe (`BR-BUILD-021`).
 
-    That is the manifest's ERPNext entry (the app named :data:`PARENT_APP_NAME`), and only when it
-    is the **first** app: the parent's apps install before every custom app, and `BR-BUILD-003`
-    forbids reordering the manifest. Otherwise the parent is Frappe only and every app installs
-    in the child, in manifest order.
+    That is the leading run of manifest apps pinned to a **tag**: a tag is frozen by convention,
+    so such an app rarely moves and suits a parent that is rebuilt only when its inputs change.
+    The first app on a branch is the break point. It and every app after it install in the child,
+    because the parent's apps install before every custom app and `BR-BUILD-003` forbids
+    reordering the manifest. No app is named or treated specially.
     """
-    if resolution.apps and resolution.apps[0].name == PARENT_APP_NAME:
-        return (resolution.apps[0],)
-    return ()
+    held: list[ResolvedRef] = []
+    for ref in resolution.apps:
+        if ref.is_moving:
+            break
+        held.append(ref)
+    return tuple(held)
 
 
 def parent_notice(resolution: Resolution) -> str | None:
-    """Return the notice for an ERPNext entry the parent cannot hold, else None (`BR-BUILD-021`)."""
-    if parent_apps(resolution) or all(ref.name != PARENT_APP_NAME for ref in resolution.apps):
+    """Return the notice for tag-pinned apps the parent cannot hold, else None (`BR-BUILD-021`).
+
+    Printed only when a branch-pinned app precedes a tag-pinned one: the later app is frozen,
+    yet builds in the child because of the order.
+    """
+    held = len(parent_apps(resolution))
+    rest = resolution.apps[held:]
+    if not rest or all(ref.is_moving for ref in rest):
         return None
+    later = ", ".join(f"'{ref.name}'" for ref in rest[1:] if not ref.is_moving)
     return (
-        f"'{PARENT_APP_NAME}' is not the first app in the manifest, so the parent image holds "
-        "Frappe only and every app is installed in the final build, in manifest order. List "
-        f"'{PARENT_APP_NAME}' first to have it built once in the parent image."
+        f"'{rest[0].name}' is pinned to a branch, so it and every app after it are built in the "
+        f"final image, in manifest order, including the tag-pinned {later}. Apps are never "
+        "reordered. List branch-pinned apps last to keep the tag-pinned ones in the parent image."
     )
 
 
