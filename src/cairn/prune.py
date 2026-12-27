@@ -44,7 +44,7 @@ from dataclasses import dataclass
 
 from .config import Retention
 from .errors import ImageQueryError
-from .images import ImageGroup, LocalImage, format_size, group
+from .images import ImageGroup, LocalImage, format_size, group, parent_name
 
 #: Ceiling on one removal; deleting a layer tree is disk-bound but not unbounded.
 REMOVE_TIMEOUT_SECONDS = 300
@@ -92,6 +92,26 @@ def select(groups: list[ImageGroup], keep: int) -> PrunePlan:
             else:
                 removals.append(image)
 
+    return PrunePlan(removals=tuple(removals), kept=tuple(kept))
+
+
+def select_parents(parents: list[LocalImage], keep: int) -> PrunePlan:
+    """Keep the newest *keep* parent images of each image name; the rest go (`BR-BUILD-021`).
+
+    *parents* is :func:`cairn.images.inspect_parents`'s answer, newest first. A count, never an
+    age (`BR-CFG-016`'s reason). Removing a parent costs one full build the next time its inputs
+    recur, and nothing else: an image built from it keeps the layers it shares.
+    """
+    if keep < 1:
+        raise ValueError("keep must be at least 1")
+
+    seen: dict[str, int] = {}
+    removals: list[LocalImage] = []
+    kept: list[LocalImage] = []
+    for image in parents:
+        name = next((n for tag in image.tags if (n := parent_name(tag))), "")
+        seen[name] = seen.get(name, 0) + 1
+        (kept if seen[name] <= keep else removals).append(image)
     return PrunePlan(removals=tuple(removals), kept=tuple(kept))
 
 

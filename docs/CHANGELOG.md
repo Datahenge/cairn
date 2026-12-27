@@ -22,6 +22,13 @@ code changes live in git history.
   `BR-BUILD-023` (wording Claude's, not yet read by Brian); details in `04i-lessons-image-build-time.md`.
 - **Code:** `tagging.parent_apps` and `parent_notice` follow the new rule; `PARENT_APP_NAME` removed;
   tests updated. Brian has since read the wording of `BR-BUILD-021`, `ADR-087` and `BR-BUILD-023`.
+- **Docker test, 2026-12-27:** a bare `FROM <name>@<digest>` fails on Docker for a locally built
+  image until a build has used it by tag; `<name>:<tag>@<digest>` works first time on both engines
+  and both refuse a wrong digest. `parent_image_reference` uses that form. The default
+  `PARENT_IMAGE=parent` resolves on both. Details: `04i-lessons-image-build-time.md`.
+- **Code, retention core (`BR-BUILD-021`):** `images.inspect_parents` and `prune.select_parents`
+  (newest N per image name; listing checked live on Podman and Docker). **Not wired:** the
+  `[retention]` key name and whether it runs when retention is disabled are open.
 - **Code, recipe and build (`BR-BUILD-021`, `-023`):** the `Containerfile` has a `parent` stage and a
   `builder` stage `FROM ${PARENT_IMAGE}` (`bench get-app` per app, one `bench build`, `uv pip check`,
   and the new `resources/check-required-apps.py`). `build.py` builds the parent first unless its tag

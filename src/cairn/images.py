@@ -38,7 +38,7 @@ from typing import Any
 from . import registry
 from .build import LABEL_NAMESPACE
 from .errors import ImageQueryError, RegistryError
-from .tagging import ADOPT_OWNED_TAG, MOVING_TAG, OWNED_TAG
+from .tagging import ADOPT_OWNED_TAG, MOVING_TAG, OWNED_TAG, PARENT_REPOSITORY_PREFIX
 
 #: The label that marks an image as cairn's, and names the inputs it was built from.
 INPUT_HASH_LABEL = f"{LABEL_NAMESPACE}.input-hash"
@@ -228,6 +228,32 @@ def inspect_local(engine_name: str) -> tuple[list[LocalImage], int]:
     images = [_from_inspection(entry) for entry in _inspect(engine_name, identifiers)]
     ours = [image for image in images if image.input_hash and not image.is_adopt_owned]
     return _newest_first(ours), len(images) - len(ours)
+
+
+def parent_name(tag: str) -> str | None:
+    """Return the image name in a parent tag ``[localhost/]cairn-parent/<image>:<hash>``, else None.
+
+    The name is what retention groups on (`BR-BUILD-021`). podman stores a local image under
+    ``localhost/``; docker does not.
+    """
+    repository = tag.rpartition(":")[0]
+    _, marker, name = repository.partition(f"{PARENT_REPOSITORY_PREFIX}/")
+    return name if marker and name else None
+
+
+def inspect_parents(engine_name: str) -> list[LocalImage]:
+    """Return the parent images on this machine, newest first (`BR-BUILD-021`).
+
+    A parent carries no provenance labels yet, so :func:`inspect_local` never sees it; its own tag
+    ``cairn-parent/<image>:<hash>`` is what identifies it.
+    """
+    reference = f"reference=*{PARENT_REPOSITORY_PREFIX}/*"
+    result = _run([engine_name, "images", "--quiet", "--no-trunc", "--filter", reference])
+    identifiers = list(dict.fromkeys(line.strip() for line in result.stdout.splitlines() if line))
+    if not identifiers:
+        return []
+    found = [_from_inspection(entry) for entry in _inspect(engine_name, identifiers)]
+    return _newest_first([image for image in found if any(map(parent_name, image.tags))])
 
 
 def inspect_local_adopted(engine_name: str) -> tuple[list[LocalImage], int]:
