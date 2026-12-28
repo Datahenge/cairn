@@ -558,7 +558,16 @@ def test_a_table_alongside_string_keys_is_not_rejected_as_a_non_string(tmp_path,
         ("[retention]\nmax_age_days = 90\n", "unknown key"),
         ('retention = "on"\n', "must be a table"),
     ],
-    ids=["zero", "bool-keep", "string-keep", "zero-parents", "int-enabled", "string-pushed", "age", "scalar"],
+    ids=[
+        "zero",
+        "bool-keep",
+        "string-keep",
+        "zero-parents",
+        "int-enabled",
+        "string-pushed",
+        "age",
+        "scalar",
+    ],
 )
 def test_an_invalid_retention_value_is_an_error_not_a_silent_default(
     tmp_path, monkeypatch, body, message
