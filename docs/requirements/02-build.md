@@ -122,7 +122,6 @@ other app.
   an age. The default is **2** (Brian, 2026-12-27, with the key and always-on).
 - When an app's requirements conflict with the parent's dependency set, cairn MUST rebuild the
   parent, never patch it in place. `BR-BUILD-022` is how a conflict is found.
-- Provenance (`BR-BUILD-011`) MUST record which parent the image was built from.
 
 **`BR-BUILD-022`** *(a dependency conflict fails the build; requested by Brian 2026-12-26)* —
 After the apps are installed, the build MUST run `uv pip check` against the bench environment and
@@ -141,7 +140,7 @@ after the child's apps. Verified: `04i-lessons-image-build-time.md`.
 **`BR-BUILD-011`** — On a successful build, cairn MUST stamp provenance onto the image as OCI
 labels (via the build engine's `--label`, `ADR-027`), recording: `image_name`; the **client**
 owning the manifest, where one is derivable (`ADR-079`); resolved Frappe + app commits
-with their source refs; effective build args; both tags; the owned recipe's own provenance
+with their source refs; the parent image's tag and digest, when one was used (`BR-BUILD-021`); effective build args; both tags; the owned recipe's own provenance
 (cairn's package version and the git commit covering `src/cairn/recipe/` at
 build time — there is no separate upstream pin to record, `ADR-059`); the input-hash; and a
 timestamp. cairn MAY emit a sidecar marker into the deployment working directory, and MUST NOT

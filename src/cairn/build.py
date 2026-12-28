@@ -141,13 +141,14 @@ class BuildPlan:
         self,
         apps_json: Path,
         github_token: Path | None = None,
-        parent_image: str | None = None,
+        parent_digest: str | None = None,
     ) -> list[str]:
         """Return the engine invocation, with *apps_json* — and any token — mounted as secrets.
 
-        *parent_image* is the parent by digest (`BR-BUILD-021`), passed as ``PARENT_IMAGE`` so the
-        Containerfile's ``builder`` stage starts from it; without it the stage starts from the
-        Containerfile's own ``parent`` stage.
+        *parent_digest* is the digest of the parent image (`BR-BUILD-021`). Given, the parent is
+        passed as ``PARENT_IMAGE`` so the Containerfile's ``builder`` stage starts from it, and
+        its tag and digest are stamped as labels; without it the stage starts from the
+        Containerfile's own ``parent`` stage and no parent labels are written.
 
         *github_token* is omitted entirely when no token is configured, rather than passed as
         an empty file: a manifest with no private app builds without one and always has
@@ -161,9 +162,12 @@ class BuildPlan:
         for key, value in self.build_args.items():
             command += ["--build-arg", f"{key}={value}"]
         command += ["--build-arg", f"{CACHE_BUST_ARG}={self.cache_bust}"]
-        if parent_image:
-            command += ["--build-arg", f"{PARENT_IMAGE_ARG}={parent_image}"]
-        for key, value in self.labels.items():
+        labels = dict(self.labels)
+        if parent_digest:
+            reference = self.parent_image_reference(parent_digest)
+            command += ["--build-arg", f"{PARENT_IMAGE_ARG}={reference}"]
+            labels.update(self.parent_labels(parent_digest))
+        for key, value in labels.items():
             command += ["--label", f"{key}={value}"]
         command += ["--secret", f"id={appsjson.SECRET_ID},src={apps_json}"]
         if github_token is not None:
@@ -199,6 +203,17 @@ class BuildPlan:
         command += ["--tag", self.parent_reference]
         command += ["--file", str(self.containerfile), str(self.context)]
         return command
+
+    def parent_labels(self, digest: str) -> dict[str, str]:
+        """Return the labels naming the parent the image was built from (`BR-BUILD-011`).
+
+        Stamped when the build runs, not when it is planned: the digest exists only once the parent
+        does. They are provenance, not inputs, so they never enter the input hash.
+        """
+        return {
+            f"{LABEL_NAMESPACE}.parent.tag": self.parent_reference,
+            f"{LABEL_NAMESPACE}.parent.digest": digest,
+        }
 
     def parent_image_reference(self, digest: str) -> str:
         """Return the parent as ``<name>:<tag>@<digest>`` for the child's ``FROM`` (`BR-BUILD-021`).
@@ -258,6 +273,7 @@ class BuildPlan:
             "",
             "provenance labels:",
             *(f"  {key}={value}" for key, value in self.labels.items()),
+            *(f"  {key}={value}" for key, value in self.parent_labels("<parent-digest>").items()),
             "",
             "parent build command:",
             "  "
@@ -274,7 +290,7 @@ class BuildPlan:
                 self.command(
                     Path("<apps.json>"),
                     Path("<github-token>") if github_auth.github_token() else None,
-                    f"{self.parent_image_reference('<parent-digest>')}",
+                    "<parent-digest>",
                 )
             ),
         ]
@@ -426,11 +442,11 @@ def run(build_plan: BuildPlan, sink: Transcript | None = None) -> None:
         # The same owner-only temporary file `apps.json` gets: the token exists on disk only
         # for the duration of this build, and only for this process's owner.
         github_token = held.enter_context(appsjson.written(token)) if token else None
-        parent_image: str | None = None
+        digest: str | None = None
         if build_plan.parent_reference:
-            parent_image = _build_parent(build_plan, held, github_token, token, sink)
+            digest = _build_parent(build_plan, held, github_token, token, sink)
         apps_json = held.enter_context(appsjson.written(build_plan.apps_json_secret))
-        command = build_plan.command(apps_json, github_token, parent_image)
+        command = build_plan.command(apps_json, github_token, digest)
         _run_engine(build_plan, command, token, sink)
 
 
@@ -491,7 +507,7 @@ def _build_parent(
     token: str | None,
     sink: Transcript | None,
 ) -> str:
-    """Build the parent image unless it exists, returning it named by digest (`BR-BUILD-021`).
+    """Build the parent image unless it exists, returning its digest (`BR-BUILD-021`).
 
     An existing parent is the saving this whole design is for: same input hash, same parent.
     ``--no-cache`` rebuilds it, as it rebuilds everything else.
@@ -509,7 +525,7 @@ def _build_parent(
                 f"{build_plan.engine_name} reported success but {build_plan.parent_reference} "
                 "does not exist locally. Re-run the build to see the engine's output."
             )
-    return build_plan.parent_image_reference(digest)
+    return digest
 
 
 def _notify(text: str, sink: Transcript | None) -> None:

@@ -49,6 +49,7 @@ distributing entity of a client's image is the client's to declare, not cairn's.
 | `com.datahenge.cairn.frappe.url` / `.ref` / `.commit` | Frappe source, declared ref, resolved commit |
 | `com.datahenge.cairn.apps` | JSON array of `{name, url, ref, commit}`, **manifest order** |
 | `com.datahenge.cairn.build-args` | JSON object of **effective** build args (`BR-BUILD-010`) |
+| `com.datahenge.cairn.parent.tag` / `.parent.digest` | the parent image the build started from (`BR-BUILD-021`): its local tag and its digest; **absent** when no parent was used. Stamped when the build runs, since the digest exists only then; never an input to the hash. Both added 2026-12-28 at Brian's choice |
 | `com.datahenge.cairn.frappe-docker.ref` / `.commit` | the owned recipe's own provenance — cairn's package version and the git commit covering `src/cairn/recipe/frappe_docker/` at build time; there is no separate upstream pin (`ADR-059`) |
 
 Apps and build args are single JSON labels because their cardinality varies; everything

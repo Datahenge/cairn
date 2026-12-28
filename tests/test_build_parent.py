@@ -120,10 +120,27 @@ def test_a_forced_build_rebuilds_the_parent_too(planned):
 
 def test_the_final_command_names_the_parent_by_digest_when_given_one(planned):
     reference = planned.parent_image_reference(DIGEST)
-    command = planned.command(Path("/tmp/apps.json"), None, reference)
+    command = planned.command(Path("/tmp/apps.json"), None, DIGEST)
 
     assert f"PARENT_IMAGE={reference}" in command
     assert not any(part.startswith("PARENT_IMAGE=") for part in planned.command(Path("/x")))
+
+
+def test_the_final_image_is_labelled_with_its_parent_tag_and_digest(planned):
+    """BR-BUILD-011: both, so a reader sees the name and the pin."""
+    command = planned.command(Path("/tmp/apps.json"), None, DIGEST)
+
+    assert f"com.datahenge.cairn.parent.tag={planned.parent_reference}" in command
+    assert f"com.datahenge.cairn.parent.digest={DIGEST}" in command
+
+
+def test_a_build_without_a_parent_digest_carries_no_parent_labels(planned):
+    assert not any("parent." in part for part in planned.command(Path("/tmp/apps.json")))
+
+
+def test_the_parent_labels_are_not_inputs(planned):
+    """They are provenance: the plan's labels, and so its hashes, do not change with them."""
+    assert not any(".parent." in key for key in planned.labels)
 
 
 @pytest.mark.parametrize(("engine_name", "prefix"), [("podman", "localhost/"), ("docker", "")])
@@ -140,6 +157,7 @@ def test_dry_run_shows_both_builds_and_never_the_token(planned, monkeypatch):
     assert "parent image:" in report
     assert "parent build command:" in report
     assert "PARENT_IMAGE=localhost/cairn-parent/erpnext-btu-v16:" in report
+    assert "com.datahenge.cairn.parent.digest=<parent-digest>" in report
     assert "ghp_secret" not in report
 
 
