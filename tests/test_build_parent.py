@@ -246,3 +246,25 @@ def test_the_parent_notice_is_printed(monkeypatch, capsys):
     _run(plan, monkeypatch, _Engine(parent_exists=True))
 
     assert "pinned to a branch" in capsys.readouterr().err
+
+
+# --- the build-cache stage name with a parent (BR-BUILD-015) ----------------
+
+
+def test_the_cache_stage_pass_starts_from_the_same_parent_as_the_build(planned):
+    """Without PARENT_IMAGE the pass has another cache key and rebuilds Frappe."""
+    command = planned.cache_stage_command(Path("/x"), None, DIGEST)
+    bare = planned.cache_stage_command(Path("/x"))
+
+    assert f"PARENT_IMAGE={planned.parent_image_reference(DIGEST)}" in command
+    assert not any(part.startswith("PARENT_IMAGE=") for part in bare)
+
+
+def test_the_cache_stage_is_not_named_when_the_parent_has_gone(planned, monkeypatch):
+    """The parent was pruned between the build and the naming: do not rebuild it."""
+    monkeypatch.setattr(build, "parent_digest", lambda build_plan: None)
+    monkeypatch.setattr(
+        build.subprocess, "run", lambda *a, **k: pytest.fail("the engine must not be asked")
+    )
+
+    assert build.tag_cache_stage(planned) is None

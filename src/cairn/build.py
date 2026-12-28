@@ -231,18 +231,31 @@ class BuildPlan:
         """The name given to the build-cache stage (`BR-BUILD-015`)."""
         return f"{CACHE_STAGE_REPOSITORY}/{self.local_name}:{CACHE_STAGE_TARGET}"
 
-    def cache_stage_command(self, apps_json: Path, github_token: Path | None = None) -> list[str]:
+    def cache_stage_command(
+        self,
+        apps_json: Path,
+        github_token: Path | None = None,
+        parent_digest: str | None = None,
+    ) -> list[str]:
         """Return the pass that *names* the cache stage rather than building anything.
 
         Deliberately omits two things the real build has. **Labels**, because they belong
         to the finished image and a stage is not one. And **``--no-cache``**, even when the
         build itself used it: this pass exists to name what that build just produced, so
         ignoring the cache would rebuild the very layer it is trying to point at.
+
+        With a parent image, *parent_digest* MUST be passed, as the build passed it: without
+        ``PARENT_IMAGE`` the stage starts from the Containerfile's own ``parent`` stage, a
+        different cache key, and the pass rebuilds Frappe instead of naming a layer
+        (seen 2026-12-28: it ran into its timeout).
         """
         command = [self.engine_name, "build", "--target", CACHE_STAGE_TARGET]
         for key, value in self.build_args.items():
             command += ["--build-arg", f"{key}={value}"]
         command += ["--build-arg", f"{CACHE_BUST_ARG}={self.cache_bust}"]
+        if parent_digest:
+            reference = self.parent_image_reference(parent_digest)
+            command += ["--build-arg", f"{PARENT_IMAGE_ARG}={reference}"]
         command += ["--secret", f"id={appsjson.SECRET_ID},src={apps_json}"]
         if github_token is not None:
             command += ["--secret", f"id={github_auth.TOKEN_SECRET_ID},src={github_token}"]
@@ -587,8 +600,12 @@ def tag_cache_stage(build_plan: BuildPlan) -> str | None:
     if build_plan.engine_name != engine.PODMAN:
         return None
 
+    digest = parent_digest(build_plan) if build_plan.parent_reference else None
+    if build_plan.parent_reference and not digest:
+        return None  # the parent is gone; naming the stage would rebuild it
+
     with appsjson.written(build_plan.apps_json_secret) as apps_json:
-        command = build_plan.cache_stage_command(apps_json)
+        command = build_plan.cache_stage_command(apps_json, None, digest)
         try:
             result = subprocess.run(
                 command,
