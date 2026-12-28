@@ -109,8 +109,7 @@ other app.
 - **Which apps (Brian, 2026-12-27):** none is special by name, ERPNext included. A tag-pinned app is
   frozen by convention. Apps join the parent in manifest order while each is pinned to a tag; the
   **first branch-pinned app is the break point**, and it and every app after it install in the
-  child, tag-pinned ones too (`BR-BUILD-003` forbids reordering). A raw commit is not a ref
-  (`BR-BUILD-005`). cairn MUST print a notice when a branch-pinned app precedes a tag-pinned one.
+  child, tag-pinned ones too (`BR-BUILD-003` forbids reordering). A raw commit is not a ref (`BR-BUILD-005`). cairn MUST print a notice when a branch-pinned app precedes a tag-pinned one.
 - The parent's tag MUST be a hash of its own inputs only (the base build arguments and the commits
   of Frappe and the parent's apps, `BR-BUILD-007` and `-008`); a child app's commit MUST NOT change it.
 - The child's `FROM` MUST name the parent by digest, not by tag.
@@ -118,8 +117,9 @@ other app.
 - The local tag is `cairn-parent/<image_name>:<input hash>`, one per hash, so a prune does not
   collect a parent and different pins coexist.
 - **Retention (Brian: a rule is required, so parents cannot fill the disk):** `cairn-build prune`
-  MUST keep only the newest N parents per image name and remove the rest. N is a count, never an
-  age (`BR-CFG-016`'s reason); it joins the `[retention]` table. The default is **2** (confirmed 2026-12-27).
+  MUST keep only the newest N parents per image name and remove the rest, **whether or not**
+  `[retention]` is enabled. N is the `[retention]` key `keep_parents` (`BR-CFG-016`), a count, never
+  an age. The default is **2** (Brian, 2026-12-27, with the key and always-on).
 - When an app's requirements conflict with the parent's dependency set, cairn MUST rebuild the
   parent, never patch it in place. `BR-BUILD-022` is how a conflict is found.
 - Provenance (`BR-BUILD-011`) MUST record which parent the image was built from.
@@ -128,7 +128,6 @@ other app.
 After the apps are installed, the build MUST run `uv pip check` against the bench environment and
 MUST fail when it reports a conflict, with uv's message in the output. A conflict is otherwise
 silent: a test app pinning `Werkzeug==2.3.8` built with exit 0 (`docs/technical/04i-lessons-image-build-time.md`).
-With a parent image it runs after the child's apps.
 
 **`BR-BUILD-023`** *(a missing required app fails the build; Brian 2026-12-27)* — After
 the apps install, the build MUST read each installed app's `required_apps` hook and MUST fail,

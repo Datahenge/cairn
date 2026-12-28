@@ -184,6 +184,8 @@ def local(project, monkeypatch):
     monkeypatch.setattr(
         engine, "detect", lambda preferred=None: engine.BuildEngine(engine.PODMAN, "5.4.2")
     )
+    # No parent images unless a test says so: never ask a real engine (`BR-BUILD-021`).
+    monkeypatch.setattr(images, "inspect_parents", lambda engine_name: [])
     return project
 
 
@@ -610,6 +612,28 @@ def prunable(local, monkeypatch):
 
     monkeypatch.setattr(prune, "remove", _remove)
     return removals
+
+
+def test_parents_beyond_the_count_are_removed_even_with_retention_disabled(prunable, monkeypatch):
+    """BR-BUILD-021: the parent rule is always on; `[retention]` is absent here."""
+    parents = [
+        images.LocalImage(
+            image_id="sha256:" + name * 64,
+            tags=(f"localhost/cairn-parent/erpnext-btu-v16:{name * 12}",),
+            created=datetime.now(UTC) - timedelta(minutes=minutes),
+            size=4_000_000_000,
+            labels={},
+        )
+        for name, minutes in (("c", 1), ("b", 2), ("a", 3))
+    ]
+    monkeypatch.setattr(images, "inspect_parents", lambda engine_name: parents)
+
+    result = runner.invoke(cli_build.app, ["prune", "--yes"])
+
+    assert result.exit_code == 0
+    assert [image.short_id for image in prunable["doomed"]] == ["bbb000000000", "aaaaaaaaaaaa"]
+    assert "parent image" in result.stdout
+    assert "Keeping 2 parent image(s)" in result.stdout
 
 
 def test_dry_run_removes_nothing(prunable):

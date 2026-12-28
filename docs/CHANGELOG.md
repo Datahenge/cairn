@@ -27,8 +27,11 @@ code changes live in git history.
   and both refuse a wrong digest. `parent_image_reference` uses that form. The default
   `PARENT_IMAGE=parent` resolves on both. Details: `04i-lessons-image-build-time.md`.
 - **Code, retention core (`BR-BUILD-021`):** `images.inspect_parents` and `prune.select_parents`
-  (newest N per image name; listing checked live on Podman and Docker). **Not wired:** the
-  `[retention]` key name and whether it runs when retention is disabled are open.
+  (newest N per image name; listing checked live on Podman and Docker).
+- **Brian decided:** the `[retention]` key is `keep_parents`, default 2, and the rule is **always on**
+  (it runs in `cairn-build prune` whether or not retention is `enabled`; the reasons are in
+  `BR-CFG-016`). Wired: `Retention.keep_parents`, `prune.with_parents`, the prune report; the
+  rule's wording in `BR-BUILD-021` and `BR-CFG-016` is Claude's, not yet read by Brian.
 - **Code, recipe and build (`BR-BUILD-021`, `-023`):** the `Containerfile` has a `parent` stage and a
   `builder` stage `FROM ${PARENT_IMAGE}` (`bench get-app` per app, one `bench build`, `uv pip check`,
   and the new `resources/check-required-apps.py`). `build.py` builds the parent first unless its tag

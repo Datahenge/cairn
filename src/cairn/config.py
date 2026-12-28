@@ -67,7 +67,7 @@ BUILD_CONFIG_KEYS = ("engine", "registry", "namespace", "transcript_dir")
 #: `[retention]` in `builder.toml` (`BR-CFG-016`, `ADR-079`). A table, not a scalar, which is
 #: why `_build_config_values` can no longer insist every value is a string.
 RETENTION_TABLE = "retention"
-RETENTION_KEYS = ("enabled", "keep_last", "require_pushed")
+RETENTION_KEYS = ("enabled", "keep_last", "require_pushed", "keep_parents")
 
 #: Deleting nothing is the safe default, as on the registry side (`BR-REG-002`).
 DEFAULT_RETENTION_ENABLED = False
@@ -76,6 +76,8 @@ DEFAULT_KEEP_LAST = 10
 #: An unpushed image is the only copy in existence, so the default protects it. `ADR-072` is
 #: not overturned — it is exactly the behaviour `require_pushed = false` restores.
 DEFAULT_REQUIRE_PUSHED = True
+#: Parent images kept per image name (`BR-BUILD-021`); applies even when retention is disabled.
+DEFAULT_KEEP_PARENTS = 2
 
 #: Image names become OCI repository path components, which are lowercase-only.
 _IMAGE_NAME_RE = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$")
@@ -157,6 +159,7 @@ class Retention:
     enabled: bool = DEFAULT_RETENTION_ENABLED
     keep_last: int = DEFAULT_KEEP_LAST
     require_pushed: bool = DEFAULT_REQUIRE_PUSHED
+    keep_parents: int = DEFAULT_KEEP_PARENTS
 
 
 @dataclass(frozen=True)
@@ -406,16 +409,20 @@ def _retention(path: Path, section: Any) -> Retention:
                 f"{path}: [{RETENTION_TABLE}] {key} must be true or false."
             )
 
-    keep_last = section.get("keep_last", DEFAULT_KEEP_LAST)
-    if isinstance(keep_last, bool) or not isinstance(keep_last, int) or keep_last < 1:
-        raise BuildConfigInvalidError(
-            f"{path}: [{RETENTION_TABLE}] keep_last must be an integer of at least 1."
-        )
+    counts: dict[str, int] = {}
+    for key, default in (("keep_last", DEFAULT_KEEP_LAST), ("keep_parents", DEFAULT_KEEP_PARENTS)):
+        value = section.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise BuildConfigInvalidError(
+                f"{path}: [{RETENTION_TABLE}] {key} must be an integer of at least 1."
+            )
+        counts[key] = value
 
     return Retention(
         enabled=section.get("enabled", DEFAULT_RETENTION_ENABLED),
-        keep_last=keep_last,
+        keep_last=counts["keep_last"],
         require_pushed=section.get("require_pushed", DEFAULT_REQUIRE_PUSHED),
+        keep_parents=counts["keep_parents"],
     )
 
 

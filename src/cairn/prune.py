@@ -62,6 +62,8 @@ class PrunePlan:
     #: Images restriction 4 skipped because they exist nowhere but this machine, while
     #: `require_pushed` holds (`BR-CFG-016`).
     unpushed: tuple[LocalImage, ...] = ()
+    #: Parent images kept (`BR-BUILD-021`); the ones removed are in ``removals``.
+    parents_kept: tuple[LocalImage, ...] = ()
 
     @property
     def reclaimable(self) -> int:
@@ -199,12 +201,29 @@ def plan_for(groups: list[ImageGroup], keep: int, retention: Retention) -> Prune
     )
 
 
+def with_parents(plan: PrunePlan, parents: list[LocalImage], retention: Retention) -> PrunePlan:
+    """Add the parent-image rule to *plan*; it runs whether or not retention is enabled.
+
+    A parent is rebuildable and local only (`BR-BUILD-021`), so unlike the per-manifest sweep it is
+    not opt-in: removing one costs a rebuild, and the count is what bounds its disk.
+    """
+    chosen = select_parents(parents, retention.keep_parents)
+    return PrunePlan(
+        removals=plan.removals + chosen.removals,
+        kept=plan.kept,
+        legacy=plan.legacy,
+        unpushed=plan.unpushed,
+        parents_kept=chosen.kept,
+    )
+
+
 def render(plan: PrunePlan, others: int) -> str:
     """Return the report shown before anything is removed (`BR-CLI-011`)."""
     if plan.is_empty:
         return "\n".join(
             [
                 f"Nothing to remove: {len(plan.kept)} image(s) kept within the grace window.",
+                *_parents_note(plan),
                 *_exempt_note(plan),
                 *_safety_note(others),
             ]
@@ -212,16 +231,25 @@ def render(plan: PrunePlan, others: int) -> str:
 
     lines = [f"Will remove {len(plan.removals)} image(s):"]
     lines += [
-        f"  {image.short_id}  {format_size(image.size):>9}  input hash {image.input_hash}  "
+        f"  {image.short_id}  {format_size(image.size):>9}  "
+        f"{('input hash ' + image.input_hash) if image.input_hash else 'parent image'}  "
         f"{', '.join(image.tags) if image.tags else 'no tags'}"
         for image in plan.removals
     ]
     lines.append(f"Reclaims {format_size(plan.reclaimable)}.")
     lines.append("")
     lines.append(f"Keeping {len(plan.kept)} image(s) within the grace window.")
+    lines += _parents_note(plan)
     lines += _exempt_note(plan)
     lines += _safety_note(others)
     return "\n".join(lines)
+
+
+def _parents_note(plan: PrunePlan) -> list[str]:
+    """Say how many parent images stay, so their number is never a surprise (`BR-BUILD-021`)."""
+    if not plan.parents_kept:
+        return []
+    return [f"Keeping {len(plan.parents_kept)} parent image(s): the newest of each image name."]
 
 
 def _exempt_note(plan: PrunePlan) -> list[str]:

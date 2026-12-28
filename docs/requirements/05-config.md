@@ -177,6 +177,7 @@ roles:
 | `enabled` | `false` | Whether the per-manifest sweep runs at all. Deleting nothing is the safe default, as on the registry side. |
 | `keep_last` | `10` | Images retained per manifest, newest first. MUST be an integer of at least 1. |
 | `require_pushed` | `true` | When true, an image that exists nowhere but this machine is exempt from the sweep. |
+| `keep_parents` | `2` | Parent images (`BR-BUILD-021`) retained per image name, newest first. MUST be an integer of at least 1. **Applies whether or not `enabled` is true:** a parent is rebuildable and local only, so removing one costs a rebuild, and the rule is what bounds their disk. |
 
 **`max_age_days` is deliberately absent**, unlike `[registry.retention]`. An age ceiling cannot
 bound disk: a burst of builds inside the window is retained however large it grows, which is the

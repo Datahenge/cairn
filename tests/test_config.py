@@ -515,6 +515,7 @@ def test_retention_defaults_when_the_table_is_absent(tmp_path, monkeypatch):
     retention = config.load_build_config(None).retention
 
     assert (retention.enabled, retention.keep_last, retention.require_pushed) == (False, 10, True)
+    assert retention.keep_parents == 2  # BR-BUILD-021: on even though retention is not enabled
 
 
 def test_retention_values_are_read(tmp_path, monkeypatch):
@@ -527,6 +528,12 @@ def test_retention_values_are_read(tmp_path, monkeypatch):
     retention = config.load_build_config(None).retention
 
     assert (retention.enabled, retention.keep_last, retention.require_pushed) == (True, 3, False)
+
+
+def test_keep_parents_is_read(tmp_path, monkeypatch):
+    _builder(tmp_path, monkeypatch, "[retention]\nkeep_parents = 3\n")
+
+    assert config.load_build_config(None).retention.keep_parents == 3
 
 
 def test_a_table_alongside_string_keys_is_not_rejected_as_a_non_string(tmp_path, monkeypatch):
@@ -545,12 +552,13 @@ def test_a_table_alongside_string_keys_is_not_rejected_as_a_non_string(tmp_path,
         ("[retention]\nkeep_last = 0\n", "at least 1"),
         ("[retention]\nkeep_last = true\n", "at least 1"),
         ('[retention]\nkeep_last = "many"\n', "at least 1"),
+        ("[retention]\nkeep_parents = 0\n", "keep_parents must be an integer"),
         ("[retention]\nenabled = 1\n", "true or false"),
         ('[retention]\nrequire_pushed = "yes"\n', "true or false"),
         ("[retention]\nmax_age_days = 90\n", "unknown key"),
         ('retention = "on"\n', "must be a table"),
     ],
-    ids=["zero", "bool-keep", "string-keep", "int-enabled", "string-pushed", "age", "scalar"],
+    ids=["zero", "bool-keep", "string-keep", "zero-parents", "int-enabled", "string-pushed", "age", "scalar"],
 )
 def test_an_invalid_retention_value_is_an_error_not_a_silent_default(
     tmp_path, monkeypatch, body, message

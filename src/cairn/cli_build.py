@@ -314,8 +314,9 @@ def images_command(
     "prune",
     help=(
         "Reclaim disk from images this machine built. Keeps the newest of each build, and "
-        "— where retention is configured — the newest few builds of each manifest. Images "
-        "built before cairn recorded their manifest are always left alone."
+        "— where retention is configured — the newest few builds of each manifest, and the "
+        "newest two parent images of each image name. Images built before cairn recorded "
+        "their manifest are always left alone."
     ),
 )
 def prune_command(
@@ -341,6 +342,7 @@ def prune_command(
         engine_name = engine.detect(build_config.engine).name
         found, others = images.inspect_local(engine_name)
         plan = prune.plan_for(images.group(found), keep, build_config.retention)
+        plan = prune.with_parents(plan, images.inspect_parents(engine_name), build_config.retention)
 
         typer.echo(prune.render(plan, others))
         if plan.is_empty or dry_run:
