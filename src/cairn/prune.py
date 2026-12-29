@@ -64,6 +64,8 @@ class PrunePlan:
     unpushed: tuple[LocalImage, ...] = ()
     #: Parent images kept (`BR-BUILD-021`); the ones removed are in ``removals``.
     parents_kept: tuple[LocalImage, ...] = ()
+    #: Leftover ``cairn-cache/*`` build-cache images (`BR-CLI-018`); also in ``removals``.
+    legacy_cache: tuple[LocalImage, ...] = ()
 
     @property
     def reclaimable(self) -> int:
@@ -217,6 +219,23 @@ def with_parents(plan: PrunePlan, parents: list[LocalImage], retention: Retentio
     )
 
 
+def with_legacy_cache(plan: PrunePlan, leftovers: list[LocalImage]) -> PrunePlan:
+    """Add every leftover build-cache image to the removals (`BR-CLI-018`, `ADR-088`).
+
+    Earlier cairn versions tagged the recipe's `builder` stage ``cairn-cache/<image>:builder``
+    (`BR-BUILD-015`, retired). Nothing refreshes those now and each held several GB, so every
+    prune removes them, whether or not retention is enabled; the report names them separately.
+    """
+    return PrunePlan(
+        removals=plan.removals + tuple(leftovers),
+        kept=plan.kept,
+        legacy=plan.legacy,
+        unpushed=plan.unpushed,
+        parents_kept=plan.parents_kept,
+        legacy_cache=tuple(leftovers),
+    )
+
+
 def render(plan: PrunePlan, others: int) -> str:
     """Return the report shown before anything is removed (`BR-CLI-011`)."""
     if plan.is_empty:
@@ -232,17 +251,35 @@ def render(plan: PrunePlan, others: int) -> str:
     lines = [f"Will remove {len(plan.removals)} image(s):"]
     lines += [
         f"  {image.short_id}  {format_size(image.size):>9}  "
-        f"{('input hash ' + image.input_hash) if image.input_hash else 'parent image'}  "
+        f"{_kind(image, plan)}  "
         f"{', '.join(image.tags) if image.tags else 'no tags'}"
         for image in plan.removals
     ]
     lines.append(f"Reclaims {format_size(plan.reclaimable)}.")
     lines.append("")
     lines.append(f"Keeping {len(plan.kept)} image(s) within the grace window.")
+    lines += _legacy_cache_note(plan)
     lines += _parents_note(plan)
     lines += _exempt_note(plan)
     lines += _safety_note(others)
     return "\n".join(lines)
+
+
+def _kind(image: LocalImage, plan: PrunePlan) -> str:
+    """Name what a removal is: its input hash, a parent image, or a leftover build-cache image."""
+    if image in plan.legacy_cache:
+        return "old build cache"
+    return f"input hash {image.input_hash}" if image.input_hash else "parent image"
+
+
+def _legacy_cache_note(plan: PrunePlan) -> list[str]:
+    """Say why leftover build-cache images are listed (`BR-CLI-018`)."""
+    if not plan.legacy_cache:
+        return []
+    return [
+        f"Includes {len(plan.legacy_cache)} old build-cache image(s) that earlier versions of "
+        f"cairn tagged cairn-cache/; builds no longer use them."
+    ]
 
 
 def _parents_note(plan: PrunePlan) -> list[str]:

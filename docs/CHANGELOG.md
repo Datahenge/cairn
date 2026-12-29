@@ -20,8 +20,9 @@ code changes live in git history.
   overview and the authority map list it. `BR-BUILD-021` gained a sentence; `ADR-087` carries an amendment note.
 - **Approved by Brian the same day:** `ADR-088` and `BR-BUILD-024` to `-026` as written; `BR-BUILD-015` retired (the
   cache-stage tag and its pass); one file, `resources/toolchain.txt`, for the toolchain's package list; the purge is
-  checked by a unit test over the recipe files plus a manual Podman and Docker check. **Still open:** what to do with
-  `cairn-cache/*` tags earlier builds left on a build host.
+  checked by a unit test over the recipe files plus a manual Podman and Docker check. Also decided
+  that day: the `--no-cache-tag` flag stays as an ignored, deprecated no-op, and `cairn-build prune` removes the
+  leftover `cairn-cache/*` images (`BR-CLI-018` amended; `BR-BUILD-015` reduced to a retirement stub).
 - **Native-wheel test (Brian's condition):** an app with `pycairo` and `python-ldap` built and imported identically
   in the old and the new design on both engines. Code is not changed yet (`W-058`).
 

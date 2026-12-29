@@ -38,7 +38,13 @@ from typing import Any
 from . import registry
 from .build import LABEL_NAMESPACE
 from .errors import ImageQueryError, RegistryError
-from .tagging import ADOPT_OWNED_TAG, MOVING_TAG, OWNED_TAG, PARENT_REPOSITORY_PREFIX
+from .tagging import (
+    ADOPT_OWNED_TAG,
+    LEGACY_CACHE_REPOSITORY,
+    MOVING_TAG,
+    OWNED_TAG,
+    PARENT_REPOSITORY_PREFIX,
+)
 
 #: The label that marks an image as cairn's, and names the inputs it was built from.
 INPUT_HASH_LABEL = f"{LABEL_NAMESPACE}.input-hash"
@@ -254,6 +260,33 @@ def inspect_parents(engine_name: str) -> list[LocalImage]:
         return []
     found = [_from_inspection(entry) for entry in _inspect(engine_name, identifiers)]
     return _newest_first([image for image in found if any(map(parent_name, image.tags))])
+
+
+def is_legacy_cache_tag(tag: str) -> bool:
+    """Whether *tag* names a build-cache stage from before the lineage recipe (`BR-CLI-018`).
+
+    Matches ``[localhost/]cairn-cache/<image>:<tag>`` only; podman stores a local image under
+    ``localhost/``, docker does not.
+    """
+    repository = tag.rpartition(":")[0].removeprefix("localhost/")
+    prefix = f"{LEGACY_CACHE_REPOSITORY}/"
+    return repository.startswith(prefix) and len(repository) > len(prefix)
+
+
+def inspect_legacy_cache(engine_name: str) -> list[LocalImage]:
+    """Return the leftover build-cache images on this machine, newest first (`BR-CLI-018`).
+
+    Only an image whose tags are **all** cache tags qualifies: an image that also carries any other
+    tag is something else's, and removing it by id would take that tag too.
+    """
+    reference = f"reference=*{LEGACY_CACHE_REPOSITORY}/*"
+    result = _run([engine_name, "images", "--quiet", "--no-trunc", "--filter", reference])
+    identifiers = list(dict.fromkeys(line.strip() for line in result.stdout.splitlines() if line))
+    if not identifiers:
+        return []
+    found = [_from_inspection(entry) for entry in _inspect(engine_name, identifiers)]
+    ours = [image for image in found if image.tags and all(map(is_legacy_cache_tag, image.tags))]
+    return _newest_first(ours)
 
 
 def inspect_local_adopted(engine_name: str) -> tuple[list[LocalImage], int]:

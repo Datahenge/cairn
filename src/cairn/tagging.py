@@ -57,6 +57,10 @@ ADOPT_OWNED_TAG = "cairn-adopt-owned"
 #: Local repository prefix of a parent image (`BR-BUILD-021`): ``cairn-parent/<image_name>:<hash>``.
 PARENT_REPOSITORY_PREFIX = "cairn-parent"
 
+#: Local repository of the build-cache stage that cairn versions before the lineage recipe tagged
+#: (``cairn-cache/<image_name>:builder``, `BR-BUILD-015`, retired). Only `prune` still reads it.
+LEGACY_CACHE_REPOSITORY = "cairn-cache"
+
 _VERSION_REF_RE = re.compile(r"^version-(\d+)$")
 _TAG_UNSAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
 

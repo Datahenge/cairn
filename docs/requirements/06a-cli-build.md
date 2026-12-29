@@ -166,6 +166,12 @@ concentric restrictions:
    `enabled = false`, this restriction does not apply and prune behaves exactly as it did
    before `ADR-079`.
 
+**Leftover build-cache images (`ADR-088`, Brian 2026-12-29).** Images tagged `cairn-cache/<image_name>:builder`,
+left by cairn versions before the lineage recipe (`BR-BUILD-015`, retired), are removed by every prune, whether or
+not `[retention]` is enabled: they carry no provenance labels, nothing refreshes them, and each held several
+GB. Only an image whose tags are **all** in the `cairn-cache` repository is removed. The report MUST list them
+under their own heading, so the operator sees what goes and why.
+
 **Two exemptions from restriction 4 only** — restrictions 1 to 3 continue to apply in both cases:
 
 - **Legacy images.** An image carrying no manifest id is never removed by restriction 4. cairn

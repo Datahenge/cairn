@@ -96,10 +96,10 @@ Brian chose the L1 design (not L0, not L2) on 2026-12-29.
   script; the scripts are in the build-input list, `BR-VEND-003`) plus a manual engine check on Podman and Docker,
   recorded in the lessons file. There is no automated image test.
 
-## Not decided
-
-- What to do with the `cairn-cache/*` tags that earlier builds left on a build host: leave them, or have
-  `cairn-build prune` remove them. Asked of Brian 2026-12-29; unanswered.
+- **The `--no-cache-tag` flag is kept, ignored and marked deprecated** (Brian, 2026-12-29, choosing Claude's
+  recommendation), so scripts that pass it keep working.
+- **`cairn-build prune` removes the leftover `cairn-cache/*` images** earlier builds tagged, with a notice
+  (Brian, 2026-12-29, choosing Claude's recommendation). Amends `BR-CLI-018`.
 
 ## Not tested
 

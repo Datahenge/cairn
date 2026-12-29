@@ -104,7 +104,7 @@ def build_command(
         bool,
         typer.Option(
             "--no-cache-tag",
-            help="Leave the reusable build layers unnamed in the engine's image list.",
+            help="Deprecated: has no effect, and will be removed.",
         ),
     ] = False,
     assign_tag: Annotated[
@@ -141,8 +141,7 @@ def build_command(
         raise typer.BadParameter("--transcript and --no-transcript contradict each other.")
     if assign_tag and not push_after:
         raise typer.BadParameter(
-            "--assign-tag requires --push — there is nothing to retag until the image is "
-            "pushed."
+            "--assign-tag requires --push — there is nothing to retag until the image is pushed."
         )
 
     def _action() -> int:
@@ -226,8 +225,10 @@ def build_command(
                 "this one nameless — pass --rebuild to do it anyway."
             )
             digest = held
-        elif not rebuild and build_config.registry and (
-            remote := build.existing_in_registry(plan, build_config)
+        elif (
+            not rebuild
+            and build_config.registry
+            and (remote := build.existing_in_registry(plan, build_config))
         ):
             note(f"Image {remote.digest}")
             done(f"Already published to {build_config.registry}: {plan.references[0]}")
@@ -248,9 +249,6 @@ def build_command(
             for reference in plan.references:
                 done(f"Built {reference}")
             note(f"Image {digest}")
-
-            if not no_cache_tag:
-                _tag_cache_stage(plan, watch)
 
             if push_after:
                 with watch.phase("push"):
@@ -343,6 +341,7 @@ def prune_command(
         found, others = images.inspect_local(engine_name)
         plan = prune.plan_for(images.group(found), keep, build_config.retention)
         plan = prune.with_parents(plan, images.inspect_parents(engine_name), build_config.retention)
+        plan = prune.with_legacy_cache(plan, images.inspect_legacy_cache(engine_name))
 
         typer.echo(prune.render(plan, others))
         if plan.is_empty or dry_run:
@@ -362,23 +361,6 @@ def prune_command(
         return 1 if failures else 0
 
     run(_action)
-
-
-def _tag_cache_stage(plan: build.BuildPlan, watch: timing.Stopwatch) -> None:
-    """Name the reusable build layers so they are not mistaken for garbage (BR-BUILD-015).
-
-    Reported rather than raised: the image is already built and verified, so failing to
-    attach a courtesy name is not a reason to fail the command — but it is a reason to say
-    so, since the protection the operator expects is then absent.
-    """
-    with watch.phase("name build cache"):
-        named = build.tag_cache_stage(plan)
-
-    if named:
-        note(f"Cache {named}")
-        step("  Named so it is not mistaken for a stale image; deleting it costs a slow rebuild.")
-    elif plan.engine_name == engine.PODMAN:
-        step("  Could not name the reusable build layers; they stay unnamed in image lists.")
 
 
 def _warn_moving_refs(plan: build.BuildPlan) -> None:
@@ -698,7 +680,7 @@ def setup_timer_command(
     manifest = config.load_manifest(manifest_path)
     if manifest.environment is None:
         raise typer.BadParameter(
-            f"{manifest_path} declares no environment — add `[cairn] environment = \"...\"` "
+            f'{manifest_path} declares no environment — add `[cairn] environment = "..."` '
             f"before installing a build timer for it."
         )
     options = SetupOptions(

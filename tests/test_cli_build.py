@@ -142,10 +142,6 @@ def stubs(project, monkeypatch) -> BuildStubs:
         if state.fails is not None:
             raise state.fails
 
-    def _tag_cache_stage(build_plan):
-        state.seen["cache_tag"] = build_plan.cache_stage_reference
-        return build_plan.cache_stage_reference
-
     monkeypatch.setattr(config, "find_manifest", _find_manifest)
     monkeypatch.setattr(config, "load_manifest", lambda path: _manifest())
     monkeypatch.setattr(
@@ -160,7 +156,6 @@ def stubs(project, monkeypatch) -> BuildStubs:
     )
     monkeypatch.setattr(build, "run", _run_stub)
     monkeypatch.setattr(build, "assert_image_exists", lambda build_plan: DIGEST)
-    monkeypatch.setattr(build, "tag_cache_stage", _tag_cache_stage)
     monkeypatch.setattr(
         push,
         "assert_registry_configured",
@@ -486,18 +481,21 @@ def test_rebuild_builds_anyway(stubs):
     assert "Built ghcr.io/datahenge/erpnext-btu-v16:v16.0.1-1b019793dc20" in result.stdout
 
 
-def test_the_cache_stage_is_named_unless_declined(stubs):
-    """Naming the reusable layers is what stops them being mistaken for garbage, so it is
-    the default; `--no-cache-tag` is the opt-out."""
-    named = runner.invoke(cli_build.app, ["build"])
-    assert named.exit_code == 0
-    assert stubs.seen["cache_tag"] == "cairn-cache/erpnext-btu-v16:builder"
-
-    del stubs.seen["cache_tag"]
+def test_the_deprecated_no_cache_tag_flag_is_accepted_and_changes_nothing(stubs):
+    """BR-BUILD-015 (retired): scripts that still pass `--no-cache-tag` keep working, and no
+    build-cache stage is named either way."""
+    plain = runner.invoke(cli_build.app, ["build"])
     declined = runner.invoke(cli_build.app, ["build", "--no-cache-tag"])
 
-    assert declined.exit_code == 0
+    assert plain.exit_code == declined.exit_code == 0
     assert "cache_tag" not in stubs.seen
+    assert "Cache " not in plain.stdout
+
+
+def test_the_no_cache_tag_flag_is_marked_deprecated_in_the_help(stubs):
+    result = runner.invoke(cli_build.app, ["build", "--help"])
+
+    assert "Deprecated" in " ".join(result.stdout.split())
 
 
 def test_transcript_records_the_run_and_says_where_twice(stubs, tmp_path):
@@ -522,23 +520,6 @@ def test_timing_is_reported_even_when_the_build_fails(stubs):
     assert result.exit_code == 2
     assert "Timing" in result.stderr
     assert "Error: the engine exited 1" in result.stderr
-
-
-def test_failing_to_name_the_cache_stage_does_not_fail_the_build(stubs, monkeypatch):
-    """The image is already built and verified, so a missing courtesy name is not a reason
-    to fail — but it is a reason to say so, since the protection expected is then absent."""
-    monkeypatch.setattr(
-        build,
-        "plan",
-        lambda manifest, build_config, **kwargs: _plan(stubs.root, engine_name=engine.PODMAN),
-    )
-    monkeypatch.setattr(build, "tag_cache_stage", lambda build_plan: None)
-
-    result = runner.invoke(cli_build.app, ["build"])
-
-    assert result.exit_code == 0
-    assert "Built ghcr.io/datahenge/erpnext-btu-v16:v16" in result.stdout
-    assert "Could not name the reusable build layers" in result.stderr
 
 
 def test_a_moving_branch_is_warned_about(stubs, monkeypatch):

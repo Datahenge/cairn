@@ -61,30 +61,11 @@ has the tradeoff). *(ADR-015)*
 MUST record the effective values (including Containerfile defaults where unset) in
 provenance. *(ADR-015)*
 
-**`BR-BUILD-015`** *(name the build-cache stage; **retired 2026-12-29 by Brian, `ADR-088`**: the recipe no longer has a `builder` stage image to protect; the text below is kept for the record until the code is removed, `W-058`)* — On **podman**, after a build that
-actually ran, cairn SHOULD tag the recipe's Containerfile's `builder` stage
-`cairn-cache/<image_name>:builder` (podman stores this as `localhost/…`). `--no-cache-tag`
-disables it.
-
-An untagged `builder` stage (measured 4.63 GB, against 2.75 GB for the final image) invites a
-`prune`, which turns every later build cold with no error. A tag is a pointer: it changes no
-digest and costs no disk (0.762 s, every step a cache hit).
-
-Constraints, each load-bearing:
-- **podman only.** Docker keeps build cache in a separate store rather than as images, so
-  there is no stage to name and `--target` would make BuildKit **materialize** several GB
-  that otherwise never exist. See the `ADR-027` amendment.
-- **Only after a build that ran** — never after a `BR-BUILD-014` short-circuit, and never as
-  a standalone verb. The pass is cheap *only* against a warm cache; if the stage was pruned,
-  the identical command is a full `bench init`.
-- **The tagging pass MUST NOT pass `--no-cache`**, even when the build did. It exists to
-  name what that build just produced.
-- **Best-effort.** A failure is reported, never raised: the image is already built.
-- The tag **moves** with each build, like `latest`. Superseded stages revert to untagged and
-  become collectable; tagging per input hash would pin every one of them forever. *(lessons §12, ADR-027,
-  ADR-032, BR-CLI-018)*
-- **With a parent image (`BR-BUILD-021`):** this stage tag is unchanged. The parent carries its own tag
-  (`cairn-parent/<image_name>:<input hash>`, never untagged, bounded by retention), on Docker too.
+**`BR-BUILD-015`** *(retired 2026-12-29 by Brian, `ADR-088`)* — cairn no longer names a build-cache stage. The
+recipe has no `builder` stage image to protect: the final image is the child build on the parent (`BR-BUILD-024`)
+and carries every layer. The `--no-cache-tag` flag is **kept, ignored and marked deprecated** (Brian, 2026-12-29) so
+existing scripts keep working. Images that earlier builds tagged `cairn-cache/<image_name>:builder` are removed by
+`cairn-build prune` (`BR-CLI-018`). The original text is in git history.
 
 **`BR-BUILD-020`** *(keep download caches out of the committed layer; confirmed by Brian
 2026-12-26)* — The recipe's `bench init` step MUST NOT leave the package managers' download caches
