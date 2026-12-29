@@ -1,6 +1,6 @@
 ARG PYTHON_VERSION=3.14.2
 ARG DEBIAN_BASE=bookworm
-# The image the `builder` stage starts from. cairn passes its parent image by digest; the default
+# The image the `final` stage starts from. cairn passes its parent image by digest; the default
 # names the `parent` stage below, so a hand build of this file needs no parent image.
 ARG PARENT_IMAGE=parent
 FROM python:${PYTHON_VERSION}-slim-${DEBIAN_BASE} AS base
@@ -90,132 +90,61 @@ RUN useradd -ms /bin/bash frappe \
     && chmod 644 /templates/nginx/frappe.conf.template
 
 
-# The parent stage: the base system, Frappe and the manifest's leading tag-pinned apps (the
-# `apps_json` secret holds only those). cairn builds it on its own and tags it by a hash of its own
-# inputs, so a change to a later app does not rebuild it.
+# The parent stage (BR-BUILD-021): the base system, Frappe and the manifest's leading tag-pinned apps (the
+# `apps_json` secret holds only those). cairn builds it on its own and tags it by a hash of its own inputs, so a
+# change to a later app does not rebuild it.
+#
+# One RUN installs the build toolchain, builds, and removes exactly the packages it added (BR-BUILD-025,
+# ADR-088): layers only add, so a later step could not shrink what this one wrote. The scripts are copied in
+# (not bind-mounted) so that editing one invalidates the layer cache on every engine.
+#
+# The github_token secret is optional: with no `--secret id=github_token` on the build, the mount is empty and the
+# clone runs unauthenticated, as it always has. When a token is present, a credential helper reads it from the mount
+# on demand: the helper stores only the *path* in .gitconfig, so no file cairn writes contains the token, and nothing
+# has to be scrubbed before the layer commits.
+#
+# The cache mount keeps yarn's and uv's download caches (under ~/.cache) out of the committed layer (BR-BUILD-020):
+# the final image never uses them, and on one measured build they were 60% of the layer. Its contents stay on the
+# build host and are safe to delete (the next build is cold). The id keeps this cache apart from any other tool's
+# cache that shares the target path.
 FROM base AS parent
 
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
-    # For frappe framework
-    wget \
-    #for building arm64 binaries
-    libcairo2-dev \
-    libpango1.0-dev \
-    libjpeg-dev \
-    libgif-dev \
-    librsvg2-dev \
-    # For psycopg2
-    libpq-dev \
-    # Other
-    libffi-dev \
-    liblcms2-dev \
-    libldap2-dev \
-    libmariadb-dev \
-    libsasl2-dev \
-    libtiff5-dev \
-    libwebp-dev \
-    pkg-config \
-    redis-tools \
-    rlwrap \
-    tk8.6-dev \
-    cron \
-    # For pandas
-    gcc \
-    build-essential \
-    libbz2-dev \
-    && rm -rf /var/lib/apt/lists/*
-
-USER frappe
+USER root
 
 ARG FRAPPE_BRANCH=version-16
 ARG FRAPPE_PATH=https://github.com/frappe/frappe
 ARG PARENT_CACHE_BUST=""
 
-# The github_token secret is optional: with no `--secret id=github_token` on the build, the
-# mount is empty and the clone runs unauthenticated, exactly as it always has. When a token
-# is present, a credential helper reads it from the mount on demand — the helper stores only
-# the *path* in .gitconfig, so no file cairn writes ever contains the token, and nothing has
-# to be scrubbed before the layer commits. The mount itself vanishes when this RUN ends.
-#
-# The cache mount keeps yarn's and uv's download caches (under ~/.cache) out of the layer this
-# RUN commits: the final image never uses them, and on one measured build they were 60% of the
-# layer. The mount's contents stay on the build host and are safe to delete (the next build is
-# cold). The id keeps this cache apart from any other tool's cache that shares the target path.
-#
-# After the apps install, `uv pip check` fails the build on a dependency conflict. Without it an
-# app's pinned requirement can silently replace a version Frappe needs (the build exits 0).
+COPY resources/build/ /opt/cairn-build/
+
 RUN --mount=type=cache,id=cairn-yarn-uv,target=/home/frappe/.cache,uid=1000,gid=1000 \
     --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=1000 \
     --mount=type=secret,id=github_token,target=/opt/frappe/github-token,uid=1000,gid=1000 \
-  : "${PARENT_CACHE_BUST}" && \
-  if [ -s /opt/frappe/github-token ]; then \
-    git config --global credential.helper \
-      '!f() { echo username=x-access-token; echo "password=$(cat /opt/frappe/github-token)"; }; f'; \
-  fi && \
-  export APP_INSTALL_ARGS="" && \
-  if [ -f /opt/frappe/apps.json ] && [ -s /opt/frappe/apps.json ]; then \
-    export APP_INSTALL_ARGS="--apps_path=/opt/frappe/apps.json"; \
-  fi && \
-  bench init ${APP_INSTALL_ARGS}\
-    --frappe-branch=${FRAPPE_BRANCH} \
-    --frappe-path=${FRAPPE_PATH} \
-    --no-procfile \
-    --no-backups \
-    --skip-redis-config-generation \
-    --verbose \
-    /home/frappe/frappe-bench && \
-  cd /home/frappe/frappe-bench && \
-  echo "{}" > sites/common_site_config.json && \
-  { uv pip check --python /home/frappe/frappe-bench/env/bin/python || { \
-      echo "error: the installed Python packages conflict (see above): an app's pinned" \
-           "requirement replaced a version another package needs. Change that requirement." >&2; \
-      exit 1; }; } && \
-  find apps -mindepth 1 -path "*/.git" | xargs rm -fr
-
-# The builder stage: the parent image plus every app the parent does not hold, installed in manifest
-# order by `bench get-app` (what `bench init --apps_path` does for each app), then one asset build
-# for the apps added here. The `apps_json` secret holds only those apps; with none, nothing is added.
-FROM ${PARENT_IMAGE} AS builder
+  : "${PARENT_CACHE_BUST}" && PHASE=parent bash /opt/cairn-build/with-toolchain.sh
 
 USER frappe
+
+# The final stage (BR-BUILD-024): the parent image plus every app the parent does not hold. The final image IS
+# this build, one lineage with the parent; the bench is never copied into a fresh base (that copy was the largest
+# step of a rebuild). The parent is named by digest through PARENT_IMAGE; the default names the `parent` stage
+# above, so a hand build of this file needs no parent image.
+FROM ${PARENT_IMAGE} AS final
+
+USER root
 
 ARG CACHE_BUST=""
 
-COPY --chown=frappe:frappe resources/check-required-apps.py /home/frappe/check-required-apps.py
+COPY resources/build/ /opt/cairn-build/
+COPY resources/check-required-apps.py /opt/cairn-build/check-required-apps.py
 
-# Same secrets and cache mount as the parent's step. After the apps install, two checks fail the
-# build: `uv pip check` (an app's pinned requirement replaced a version another package needs) and a
-# check that every app's `required_apps` names an installed app.
+# Same secrets and cache mount as the parent's step. After the apps install the step fails the build on a
+# dependency conflict (`uv pip check`, BR-BUILD-022) and on a missing required app (BR-BUILD-023).
 RUN --mount=type=cache,id=cairn-yarn-uv,target=/home/frappe/.cache,uid=1000,gid=1000 \
     --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=1000 \
     --mount=type=secret,id=github_token,target=/opt/frappe/github-token,uid=1000,gid=1000 \
-  : "${CACHE_BUST}" && \
-  if [ -s /opt/frappe/github-token ]; then \
-    git config --global credential.helper \
-      '!f() { echo username=x-access-token; echo "password=$(cat /opt/frappe/github-token)"; }; f'; \
-  fi && \
-  cd /home/frappe/frappe-bench && \
-  cp sites/apps.txt /tmp/apps-before.txt && \
-  jq -r '.[] | "\(.branch)\t\(.url)"' /opt/frappe/apps.json > /tmp/apps.tsv && \
-  while IFS="$(printf '\t')" read -r branch url; do \
-    bench get-app --branch "${branch}" --skip-assets "${url}" || exit 1; \
-  done < /tmp/apps.tsv && \
-  added="$(grep -vxFf /tmp/apps-before.txt sites/apps.txt | paste -sd, -)" && \
-  if [ -n "${added}" ]; then bench build --apps "${added}"; fi && \
-  echo "{}" > sites/common_site_config.json && \
-  { uv pip check --python /home/frappe/frappe-bench/env/bin/python || { \
-      echo "error: the installed Python packages conflict (see above): an app's pinned" \
-           "requirement replaced a version another package needs. Change that requirement." >&2; \
-      exit 1; }; } && \
-  env/bin/python /home/frappe/check-required-apps.py && \
-  find apps -mindepth 1 -path "*/.git" | xargs rm -fr
-
-FROM base AS backend
+  : "${CACHE_BUST}" && PHASE=child bash /opt/cairn-build/with-toolchain.sh
 
 USER frappe
-
-COPY --from=builder --chown=frappe:frappe /home/frappe/frappe-bench /home/frappe/frappe-bench
 
 WORKDIR /home/frappe/frappe-bench
 
@@ -229,9 +158,11 @@ VOLUME [ \
 ]
 
 USER root
-# This entrypoint script link build assets of the image to the mounted sites volume at container initialization
+# This entrypoint script link build assets of the image to the mounted sites volume at container initialization.
+# The chown rides in this step so it adds no layer (BR-BUILD-026): after a change deep under /home/frappe the
+# engine leaves that directory owned by root, and fontconfig then has nowhere to write its cache.
 COPY resources/main-entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod 755 /usr/local/bin/entrypoint.sh
+RUN chmod 755 /usr/local/bin/entrypoint.sh && chown frappe:frappe /home/frappe
 
 COPY resources/start.sh /usr/local/bin/start.sh
 RUN chmod 755 /usr/local/bin/start.sh

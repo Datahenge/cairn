@@ -76,11 +76,12 @@ def test_the_real_containerfile_declares_the_parent_arguments():
     assert build.PARENT_CACHE_BUST_ARG in defaults
 
 
-def test_the_real_containerfile_builds_the_builder_stage_from_the_parent_image():
+def test_the_real_containerfile_builds_the_final_stage_from_the_parent_image():
+    """BR-BUILD-021, BR-BUILD-024: the last stage starts from the parent image."""
     text = vendor.containerfile_path().read_text(encoding="utf-8")
 
     assert f"FROM base AS {build.PARENT_STAGE_TARGET}" in text
-    assert "FROM ${PARENT_IMAGE} AS builder" in text
+    assert "FROM ${PARENT_IMAGE} AS final" in text
 
 
 def test_the_notice_is_planned_when_a_tag_follows_a_branch(monkeypatch):

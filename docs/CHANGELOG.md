@@ -31,6 +31,8 @@ code changes live in git history.
 
 - **Brian decided:** log the no-transcript error hint as `W-057`; no code change yet. The hint states a GitHub refusal as fact when only the missing token is known.
 
+---
+
 ## 2026-12-27 (the parent holds the leading tag-pinned apps, not "ERPNext")
 
 - **Brian decided:** no app is special by name. The parent holds Frappe plus the leading run of apps
