@@ -18,8 +18,10 @@ code changes live in git history.
 - **New:** `ADR-088`; `BR-BUILD-024`, `-025`, `-026`. **Moved, identifiers unchanged:** `BR-BUILD-021` out of
   `02-build.md` into the new `02b-build-parent-image.md` (the file had reached its word limit); the requirements
   overview and the authority map list it. `BR-BUILD-021` gained a sentence; `ADR-087` carries an amendment note.
-- **Wording is Claude's, not yet read by Brian.** Not decided: retiring `BR-BUILD-015` (the cache-stage tag), marked
-  in its text as Claude's proposal only; where the toolchain's package list lives; how the purge is checked.
+- **Approved by Brian the same day:** `ADR-088` and `BR-BUILD-024` to `-026` as written; `BR-BUILD-015` retired (the
+  cache-stage tag and its pass); one file, `resources/toolchain.txt`, for the toolchain's package list; the purge is
+  checked by a unit test over the recipe files plus a manual Podman and Docker check. **Still open:** what to do with
+  `cairn-cache/*` tags earlier builds left on a build host.
 - **Native-wheel test (Brian's condition):** an app with `pycairo` and `python-ldap` built and imported identically
   in the old and the new design on both engines. Code is not changed yet (`W-058`).
 

@@ -7,9 +7,8 @@ purpose: ADR-088 — the final image is built directly on the parent image (one 
 # ADR-088 — The final image is built on the parent, and the toolchain is removed in the step that uses it
 
 **Decided:** 2026-12-29, by Brian ("Yes, adopt the lineage (L1) design"), after reading the measurements
-below. **The wording of this document and of `BR-BUILD-024` to `-026` was written by Claude after that
-decision and has not been read by Brian.** Where this document makes a proposal that Brian has not
-confirmed, it says so ("Claude's proposal").
+below. **Approved the same day:** Brian read and approved this ADR and `BR-BUILD-024` to `-026`, and answered
+the three proposals under "Decided after review" below.
 
 **Adds:** `BR-BUILD-024`, `BR-BUILD-025`, `BR-BUILD-026`. **Amends:** `ADR-087` (its parent image stands;
 what changes is how the final image is formed) and `BR-BUILD-021`. **Relates to:** `BR-BUILD-015`
@@ -87,18 +86,20 @@ Brian chose the L1 design (not L0, not L2) on 2026-12-29.
   dependencies are not pinned. That was seen during the prototype and is **not caused by this decision**; it is
   recorded so nobody mistakes it for a defect of the lineage.
 
-## Not decided (Claude's proposals; Brian has not confirmed any of them)
+## Decided after review (Brian, 2026-12-29)
 
-- **Retire `BR-BUILD-015`** and the cache-stage naming pass. The pass names the recipe's `builder` stage so a
-  prune cannot discard it; under this design no such stage exists, and the final image is tagged and carries
-  every layer. *Proposal:* mark `BR-BUILD-015` superseded and remove the pass from `build.py` and `cli_build.py`.
-  Open with it: what to do about `cairn-cache/*` tags that earlier builds left on a build host (leave them, or
-  have `prune` remove them).
-- **Where the toolchain's package list lives.** *Proposal:* one file, `resources/toolchain.txt`, read by the
-  script, instead of two copies.
-- **How the purge is checked.** *Proposal:* a unit test over the real recipe files (the install and removal are in
-  the same script and the scripts are in the build-input list `BR-VEND-003`), plus a manual engine check recorded
-  in the lessons file; there is no automated image test today.
+- **`BR-BUILD-015` is retired**, with the cache-stage naming pass. It named the recipe's `builder` stage so a
+  prune could not discard it; under this design no such stage exists, and the final image is tagged and carries
+  every layer.
+- **The toolchain's package list lives in one file**, `resources/toolchain.txt`, read by the build script.
+- **The purge is checked** by a unit test over the real recipe files (install and removal are in the same
+  script; the scripts are in the build-input list, `BR-VEND-003`) plus a manual engine check on Podman and Docker,
+  recorded in the lessons file. There is no automated image test.
+
+## Not decided
+
+- What to do with the `cairn-cache/*` tags that earlier builds left on a build host: leave them, or have
+  `cairn-build prune` remove them. Asked of Brian 2026-12-29; unanswered.
 
 ## Not tested
 

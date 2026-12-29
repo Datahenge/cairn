@@ -11,9 +11,9 @@ This document owns how the build is **structured**: the parent image (`ADR-087`)
 continuation of it, and what the build removes. `02-build.md` keeps the rest of `BR-BUILD-*`, and
 `BR-BUILD-022` and `-023` (the dependency and required-app checks) stay there.
 
-Wording of `BR-BUILD-024` to `-026` is Claude's, written after Brian's 2026-12-29 decision in
-[`ADR-088`](../adr/088-the-final-image-is-built-on-the-parent-and-the-toolchain-is-removed-in-the-step-that-uses-it.md);
-Brian has not read it.
+`BR-BUILD-024` to `-026` come from
+[`ADR-088`](../adr/088-the-final-image-is-built-on-the-parent-and-the-toolchain-is-removed-in-the-step-that-uses-it.md),
+decided and approved by Brian on 2026-12-29.
 
 **`BR-BUILD-021`** *(parent image; `ADR-087`, 2026-12-26, apps rule 2026-12-27; not yet implemented)* — cairn MUST build a **parent
 image** holding the base system, Frappe and the manifest's leading run of apps pinned to a tag, and
@@ -37,14 +37,14 @@ other app.
 - When an app's requirements conflict with the parent's dependency set, cairn MUST rebuild the
   parent, never patch it in place. `BR-BUILD-022` is how a conflict is found.
 
-**`BR-BUILD-024`** *(the final image is the child build; `ADR-088`, decided by Brian 2026-12-29; wording Claude's, not yet read by Brian; not yet implemented)* —
+**`BR-BUILD-024`** *(the final image is the child build; `ADR-088`, decided and approved by Brian 2026-12-29; not yet implemented)* —
 The recipe MUST form the final image as a continuation of the parent image (`BR-BUILD-021`): it starts `FROM`
 the parent, installs the apps the parent does not hold, and sets the image's runtime configuration (entrypoint,
 volumes, start scripts). It MUST NOT form the final image by copying the bench into a fresh base stage. The
 parent's layers are therefore part of the final image. *Measured: the copy was the largest step of an ordinary
 rebuild (about 160 s on Podman, with a 150 s export and 97 s unpack on Docker); the lineage rebuilt in under half the time on both engines.*
 
-**`BR-BUILD-025`** *(the toolchain is removed in the step that uses it; `ADR-088`, same status as `BR-BUILD-024`)* —
+**`BR-BUILD-025`** *(the toolchain is removed in the step that uses it; `ADR-088`, same status)* —
 The compilers and development libraries a build needs (the recipe's `toolchain.txt`) MUST be installed and
 removed **inside the same build step** that uses them, in the parent's step and in the child's step; a later
 step cannot shrink an earlier layer. The step MUST remove exactly the packages it added, found by comparing the

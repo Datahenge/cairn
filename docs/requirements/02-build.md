@@ -61,7 +61,7 @@ has the tradeoff). *(ADR-015)*
 MUST record the effective values (including Containerfile defaults where unset) in
 provenance. *(ADR-015)*
 
-**`BR-BUILD-015`** *(name the build-cache stage; **retirement proposed in `ADR-088`, Claude's proposal, not confirmed by Brian**: once the recipe has no `builder` stage image to protect, this requirement has no target)* — On **podman**, after a build that
+**`BR-BUILD-015`** *(name the build-cache stage; **retired 2026-12-29 by Brian, `ADR-088`**: the recipe no longer has a `builder` stage image to protect; the text below is kept for the record until the code is removed, `W-058`)* — On **podman**, after a build that
 actually ran, cairn SHOULD tag the recipe's Containerfile's `builder` stage
 `cairn-cache/<image_name>:builder` (podman stores this as `localhost/…`). `--no-cache-tag`
 disables it.
