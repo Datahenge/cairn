@@ -142,3 +142,28 @@ installs and removes the toolchain inside one `RUN`. Protocol written before the
   the environment; `bench get-app` treats a local path as an existing working tree, so a bare repository fails.
 - Not measured: a registry push and compressed sizes; Docker without the `chown` fix; a native extension whose
   runtime library is absent from the base system; other manifests and hosts.
+
+## Checking the lineage recipe with `cairn-build` itself (2026-12-29)
+
+The recipe from `ADR-088` was checked with the real `cairn-build`, built from `git archive HEAD` so it held exactly
+what a fresh checkout holds, on Podman 5.7.0 and Docker 29.10.2 on one build host. Frappe v16.68.0, ERPNext v16.64.1
+and `hrms` (`version-16-hotfix`), Chromium off, no caches.
+
+- **First build (parent plus child):** 8m 33s on Podman, 11m 30s on Docker. A second `--rebuild` found "Parent image
+  ... already built" and finished in 4 s and 2 s (everything cached; it shows the parent is reused, not the cost of a
+  changed app, which the prototype measured).
+- **Fidelity, both engines:** the final image's installed package set equals the `base` stage's (202 packages); no
+  compiler in the image; `/home/frappe` owned by `frappe`; `weasyprint` imports with no fontconfig error; the parent's
+  tag and digest are in the image labels.
+- **`cairn-build prune`:** with an image tagged only `cairn-cache/lineage-check:builder` planted, a dry run listed it as
+  "old build cache" with the notice, `--yes` removed it, and the lineage image and the parent were untouched, on both
+  engines. (An earlier attempt planted the tag on the final image, which also carries other tags; prune correctly left
+  it alone.)
+- **A trap the unit tests could not see:** `.gitignore` ignores every directory named `build/`. The new scripts first
+  lived in `resources/build/`, so they were never committed or packaged; every test passed in the working tree, and the
+  installed package refused to start ("copies build inputs that are absent from the recipe tree"). Only running the
+  installed package showed it. The scripts moved to `resources/`, and a test now fails if git ignores any path the
+  `Containerfile` copies.
+- **The scripts are copied into the image (a few KB), not bind-mounted:** a bind mount's content is not part of every
+  engine's layer-cache key, a `COPY` layer's is, so a script edit must invalidate the cache.
+

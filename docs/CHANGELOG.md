@@ -24,7 +24,13 @@ code changes live in git history.
   that day: the `--no-cache-tag` flag stays as an ignored, deprecated no-op, and `cairn-build prune` removes the
   leftover `cairn-cache/*` images (`BR-CLI-018` amended; `BR-BUILD-015` reduced to a retirement stub).
 - **Native-wheel test (Brian's condition):** an app with `pycairo` and `python-ldap` built and imported identically
-  in the old and the new design on both engines. Code is not changed yet (`W-058`).
+  in the old and the new design on both engines.
+- **Implemented the same day (`W-058`, done):** the recipe (`resources/toolchain.txt`, `with-toolchain.sh`,
+  `parent-bench.sh`, `child-bench.sh`; a `Containerfile` whose final stage is the child), the cache-stage pass removed from
+  `build.py` and `cairn-build`, `--no-cache-tag` kept as an ignored flag, `prune` removing leftover `cairn-cache/*` images.
+  Checked with the real `cairn-build` on Podman and Docker (`04i-lessons-image-build-time.md`). The check found that
+  `.gitignore` ignores any `build/` directory, which had kept the first scripts out of the commit and the package.
+  `userdocs/` updated (`--no-cache-tag`, the progress sentence, a real timing sample).
 
 ---
 

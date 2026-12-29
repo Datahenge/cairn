@@ -15,7 +15,7 @@ continuation of it, and what the build removes. `02-build.md` keeps the rest of 
 [`ADR-088`](../adr/088-the-final-image-is-built-on-the-parent-and-the-toolchain-is-removed-in-the-step-that-uses-it.md),
 decided and approved by Brian on 2026-12-29.
 
-**`BR-BUILD-021`** *(parent image; `ADR-087`, 2026-12-26, apps rule 2026-12-27; not yet implemented)* — cairn MUST build a **parent
+**`BR-BUILD-021`** *(parent image; `ADR-087`, 2026-12-26, apps rule 2026-12-27)* — cairn MUST build a **parent
 image** holding the base system, Frappe and the manifest's leading run of apps pinned to a tag, and
 MUST build the final image `FROM` it, so a build whose only change is to later apps does not rerun
 Frappe's or the earlier apps' clone, install or asset build. The final image is the child build itself, one lineage with the parent, with no copy stage (`BR-BUILD-024`, `ADR-088`). The parent's apps install before every
@@ -37,7 +37,7 @@ other app.
 - When an app's requirements conflict with the parent's dependency set, cairn MUST rebuild the
   parent, never patch it in place. `BR-BUILD-022` is how a conflict is found.
 
-**`BR-BUILD-024`** *(the final image is the child build; `ADR-088`, decided and approved by Brian 2026-12-29; not yet implemented)* —
+**`BR-BUILD-024`** *(the final image is the child build; `ADR-088`, decided and approved by Brian 2026-12-29; implemented and checked on Podman and Docker 2026-12-29)* —
 The recipe MUST form the final image as a continuation of the parent image (`BR-BUILD-021`): it starts `FROM`
 the parent, installs the apps the parent does not hold, and sets the image's runtime configuration (entrypoint,
 volumes, start scripts). It MUST NOT form the final image by copying the bench into a fresh base stage. The

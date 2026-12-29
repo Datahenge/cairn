@@ -117,27 +117,26 @@ cairn-build build --manifest /srv/cairn/acmecorp/cairn_production.toml
     builds often. cairn warns when no token is set and explains the failure if it happens.
     See [Authenticating to `github.com`](../reference/builder-config.md#authenticating-to-githubcom).
 
-Progress prints as it works — resolving refs, building, verifying the image landed,
-naming the reusable build-cache layer — and, at a terminal, the whole run is also saved to
-a transcript file, since nothing else is keeping it. It finishes with a per-phase timing
-report, worth a glance every time: it's the fastest way to notice a build that's started
-thrashing the layer cache instead of reusing it.
+Progress prints as it works: resolving refs, building, and verifying the image landed.
+At a terminal, the whole run is also saved to a transcript file. It finishes with a per-phase
+timing report, worth a glance every time: it's the fastest way to notice a build that's
+started thrashing the layer cache instead of reusing it.
 
 ```
 Timing
-  checks + ref resolution  4.2s
-  image build              4m 52s
-  verify image              0.6s
-  name build cache          0.3s
-  started  2026-08-04 15:03:09 -0700
-  finished 2026-08-04 15:08:24 -0700
-  total    5m 15s
+  checks + ref resolution  1.5s
+  image build              8m 32s
+  verify image             0.1s
+  started  2026-12-29 13:51:54 PST
+  finished 2026-12-29 14:00:27 PST
+  total    8m 33s
 ```
 
-As a real-world data point: a clean build of `erpnext-v16` (Frappe + ERPNext only, no
-custom apps) took **5 minutes 15 seconds** end-to-end against a typical VPS. Expect
-something in that range for a similar image; a much longer first run is usually the layer
-cache warming up rather than anything wrong.
+As a data point, the first build of an `erpnext-v16` image with Frappe, ERPNext, and one custom app
+(`hrms`) took **8 minutes 33 seconds** with Podman and 11 minutes 30 seconds with Docker, on a desktop
+PC with no cached layers. That first build also builds Frappe and ERPNext once. cairn keeps that
+result, so a later build that changes only your own apps skips that part. A much longer first run is
+usually the layer cache warming up rather than anything wrong.
 
 ## Where the image goes
 

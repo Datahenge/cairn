@@ -31,7 +31,8 @@ Flags:
 - `--rebuild` — build again even if these exact inputs were already built. Distinct from
   `--no-cache`: this overrides cairn's own "already built this" short-circuit.
 - `--no-cache` — ignore the engine's layer cache. Rarely needed.
-- `--no-cache-tag` — leave the reusable build layers unnamed in the engine's image list.
+- `--no-cache-tag`: has no effect and will be removed. Earlier versions of cairn used it to leave
+  the reusable build layers unnamed in the engine's image list; they no longer name any.
 - `--transcript <path>` / `--no-transcript` — write the build output to a file as well as the
   terminal, or suppress the file entirely.
 
