@@ -106,3 +106,39 @@ The cached recipe and the parent on Docker; a cold cache mount; a registry push 
   Docker as well as podman. Not yet built on Docker.
 - Measured: an app rebuild on a parent took 4 s, 14 s and 265 s for three apps, against 1,403 s for a
   full cold build.
+
+## The final image as a continuation of the parent (2026-12-28 and 29; wording is Claude's, not yet read by Brian)
+
+Measured to decide `ADR-088`. One 8-core NVMe build host, Frappe v16.68.0 and ERPNext v16.64.1 in the parent, HRMS
+in the child, Chromium off, Podman 5.7.0 and Docker 29.10.2 on the same host. M is the recipe as it was (a `builder`
+stage, then a clean `backend` stage that copies the bench); L1 builds the final image directly on the parent and
+installs and removes the toolchain inside one `RUN`. Protocol written before the runs; raw data kept privately.
+
+| Child rebuild, caches warm (median of 3) | M | L1 |
+| --- | ---: | ---: |
+| Podman | 296 s (range 4 s) | 136 s (range 30 s) |
+| Docker | 433 s (range 24 s) | 182 s (range 7 s) |
+
+- Cold (parent plus child, two runs each): Podman M 718 s and 661 s, L1 528 s and 517 s; Docker M 865 s and 860 s, L1 681 s
+  and 676 s.
+- Where the time went in M: the copy into `backend` took about 160 s on Podman. On Docker the copy was cheaper
+  (86 s) but layer export (150 s) and unpack (97 s) took 246 s, against 58 s for L1: both scale with the bytes
+  of new layers (about 5 GB against about 1 GB).
+- Keeping the toolchain in the image (a variant) saved about 16 s over removing it and added about 500 MB. Apt
+  cache mounts in the child made no measurable difference.
+- Final image: 5.88 GB (M) against 5.93 GB (L1) on Podman.
+- **Fidelity:** L1's installed package set equals M's (202 packages) on both engines; files, apps, assets and
+  imports match. An app with two source-only native dependencies (`pycairo`, `python-ldap`) compiled and imported
+  the same in both.
+- **A defect:** a lineage image leaves `/home/frappe` owned by `root` (a change deep under it, with the cache
+  mount, makes Podman write it that way; the old `builder` stage did too, hidden by the copy into a clean base).
+  `fontconfig` then cannot cache and prints "No writable cache directories". Found only because importing
+  `weasyprint` printed it: a package list and file count did not show it. A `chown` inside an existing `RUN`
+  fixes it (`BR-BUILD-026`).
+- **Unpinned dependencies drift:** two parents built hours apart differed in Python package versions (`fastapi`
+  0.170.0 against 0.170.1, `numpy` 2.5.5 against 2.6.0) and in asset bundle hashes. Not a lineage effect.
+- Test-harness traps worth knowing: a cache mount shared between variants lets one build reuse wheels another
+  compiled (a "compile" test then compiles nothing); `git` honors `safe.directory` only from global config, not
+  the environment; `bench get-app` treats a local path as an existing working tree, so a bare repository fails.
+- Not measured: a registry push and compressed sizes; Docker without the `chown` fix; a native extension whose
+  runtime library is absent from the base system; other manifests and hosts.

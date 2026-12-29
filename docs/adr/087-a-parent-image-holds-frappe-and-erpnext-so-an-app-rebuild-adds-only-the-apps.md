@@ -11,6 +11,8 @@ ERPNext, then the custom apps on top). **Decided:** 2026-12-26: Brian accepted t
 proposals in "Decision" below. The wording of this document and the requirement `BR-BUILD-021` was
 written after that acceptance and has not been read by Brian yet.
 
+**Amended 2026-12-29 by [`ADR-088`](088-the-final-image-is-built-on-the-parent-and-the-toolchain-is-removed-in-the-step-that-uses-it.md):** the parent image stands; the final image is now formed as a continuation of it, with no copy stage, and the toolchain is removed in the step that uses it. Where this document describes the child's `builder` stage or the `backend` copy, read `ADR-088`.
+
 **Adds:** `BR-BUILD-021`. **Amends:** `ADR-004`, in one place: its cost line ("slower first
 build, absorbed by the layer cache"). **Relates to:** `BR-BUILD-007`, `-008`, `-011`, `-015`,
 `-020`, `ADR-027`, `ADR-059`.

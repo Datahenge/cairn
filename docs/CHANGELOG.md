@@ -9,6 +9,22 @@ code changes live in git history.
 
 ---
 
+## 2026-12-29 (`ADR-088`: the final image is built on the parent; the toolchain is removed in the step that uses it)
+
+- **Brian decided** ("Yes, adopt the lineage (L1) design"): the final image is the child build on the parent, with no
+  `COPY --from=builder` stage, and the toolchain is installed and removed inside one `RUN` in the parent and in the
+  child. Measured on Podman and Docker (`04i-lessons-image-build-time.md`): a child rebuild in less than half the time,
+  a cold build a fifth to a quarter faster, about 1 GB of new layers instead of about 5 GB.
+- **New:** `ADR-088`; `BR-BUILD-024`, `-025`, `-026`. **Moved, identifiers unchanged:** `BR-BUILD-021` out of
+  `02-build.md` into the new `02b-build-parent-image.md` (the file had reached its word limit); the requirements
+  overview and the authority map list it. `BR-BUILD-021` gained a sentence; `ADR-087` carries an amendment note.
+- **Wording is Claude's, not yet read by Brian.** Not decided: retiring `BR-BUILD-015` (the cache-stage tag), marked
+  in its text as Claude's proposal only; where the toolchain's package list lives; how the purge is checked.
+- **Native-wheel test (Brian's condition):** an app with `pycairo` and `python-ldap` built and imported identically
+  in the old and the new design on both engines. Code is not changed yet (`W-058`).
+
+---
+
 ## 2026-12-28 (work item `W-057`)
 
 - **Brian decided:** log the no-transcript error hint as `W-057`; no code change yet. The hint states a GitHub refusal as fact when only the missing token is known.

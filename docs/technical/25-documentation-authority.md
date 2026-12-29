@@ -40,6 +40,7 @@ thin audience-specific summary.
 | Requirements index, identifiers, table of contents | [../requirements/00-overview.md](../requirements/00-overview.md) |
 | Per-area requirements | [../requirements/](../requirements/) (`01-vendoring.md` … `08-registry.md`) |
 | Build cache-busting, tag scheme, input-hash reuse, ownership marker | [../requirements/02a-build-tagging.md](../requirements/02a-build-tagging.md) |
+| Build parent image, the final image built on it, toolchain removal | [../requirements/02b-build-parent-image.md](../requirements/02b-build-parent-image.md) |
 | Command surface: substrate, `cairn-registry` verbs, all-three commands, shared UX conventions | [../requirements/06-cli.md](../requirements/06-cli.md) — the `CLI` area's entry point |
 | Command surface: `cairn-build` | [../requirements/06a-cli-build.md](../requirements/06a-cli-build.md) |
 | Command surface: `cairn-adopt` | [../requirements/06b-cli-adopt.md](../requirements/06b-cli-adopt.md) |

@@ -61,7 +61,7 @@ has the tradeoff). *(ADR-015)*
 MUST record the effective values (including Containerfile defaults where unset) in
 provenance. *(ADR-015)*
 
-**`BR-BUILD-015`** *(name the build-cache stage)* — On **podman**, after a build that
+**`BR-BUILD-015`** *(name the build-cache stage; **retirement proposed in `ADR-088`, Claude's proposal, not confirmed by Brian**: once the recipe has no `builder` stage image to protect, this requirement has no target)* — On **podman**, after a build that
 actually ran, cairn SHOULD tag the recipe's Containerfile's `builder` stage
 `cairn-cache/<image_name>:builder` (podman stores this as `localhost/…`). `--no-cache-tag`
 disables it.
@@ -101,27 +101,7 @@ Constraints:
   cold). cairn does not relocate or clean them. A fresh CI runner starts empty.
 - Works on Podman; a small test passed on Docker (the full recipe was not built there).
 
-**`BR-BUILD-021`** *(parent image; `ADR-087`, 2026-12-26, apps rule 2026-12-27; not yet implemented)* — cairn MUST build a **parent
-image** holding the base system, Frappe and the manifest's leading run of apps pinned to a tag, and
-MUST build the final image `FROM` it, so a build whose only change is to later apps does not rerun
-Frappe's or the earlier apps' clone, install or asset build. The parent's apps install before every
-other app.
-- **Which apps (Brian, 2026-12-27):** none is special by name, ERPNext included. A tag-pinned app is
-  frozen by convention. Apps join the parent in manifest order while each is pinned to a tag; the
-  **first branch-pinned app is the break point**, and it and every app after it install in the
-  child, tag-pinned ones too (`BR-BUILD-003` forbids reordering). A raw commit is not a ref (`BR-BUILD-005`). cairn MUST print a notice when a branch-pinned app precedes a tag-pinned one.
-- The parent's tag MUST be a hash of its own inputs only (the base build arguments and the commits
-  of Frappe and the parent's apps, `BR-BUILD-007` and `-008`); a child app's commit MUST NOT change it.
-- The child's `FROM` MUST name the parent by digest, not by tag.
-- The parent MUST live on the build host only; a registry push waits for a later decision.
-- The local tag is `cairn-parent/<image_name>:<input hash>`, one per hash, so a prune does not
-  collect a parent and different pins coexist.
-- **Retention (Brian: a rule is required, so parents cannot fill the disk):** `cairn-build prune`
-  MUST keep only the newest N parents per image name and remove the rest, **whether or not**
-  `[retention]` is enabled. N is the `[retention]` key `keep_parents` (`BR-CFG-016`), a count, never
-  an age. The default is **2** (Brian, 2026-12-27, with the key and always-on).
-- When an app's requirements conflict with the parent's dependency set, cairn MUST rebuild the
-  parent, never patch it in place. `BR-BUILD-022` is how a conflict is found.
+**`BR-BUILD-021`**, **`BR-BUILD-024`**, **`BR-BUILD-025`**, **`BR-BUILD-026`** *(the parent image, the final image built on it, and the toolchain)* — moved to [`02b-build-parent-image.md`](02b-build-parent-image.md) on 2026-12-29 because this document reached its word-count ceiling. The identifiers are unchanged.
 
 **`BR-BUILD-022`** *(a dependency conflict fails the build; requested by Brian 2026-12-26)* —
 After the apps are installed, the build MUST run `uv pip check` against the bench environment and

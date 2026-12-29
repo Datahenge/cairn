@@ -102,6 +102,7 @@ unarchived.
 | [ADR-085](085-the-frontend-states-a-cache-policy-for-assets.md) | `exploratory` | Proposed: the frontend sends `immutable` for hashed bundles and `no-cache` for every other `/assets` file, so plain-path app scripts are never stale after a deploy; awaiting Brian |
 | [ADR-086](086-how-traffic-reaches-the-frontend.md) | `exploratory` | Proposed: one setting (`none`, `bundled`, `external`) names how traffic reaches the frontend, choosing the proxy override, the `doctor` checks, and whether hot swap is allowed; `external` joins the operator's network and prints a proxy snippet without editing their proxy; awaiting Brian |
 | [ADR-087](087-a-parent-image-holds-frappe-and-erpnext-so-an-app-rebuild-adds-only-the-apps.md) | `authoritative` | A cairn-built parent image holds Frappe and ERPNext and is referenced by digest; the final image adds only the custom apps; the parent is local first |
+| [ADR-088](088-the-final-image-is-built-on-the-parent-and-the-toolchain-is-removed-in-the-step-that-uses-it.md) | `authoritative` | The final image is built directly on the parent (one lineage, no copy stage) and the build toolchain is installed and removed inside the step that uses it; decided by Brian 2026-12-29, wording unread. |
 
 `ADR-008`, `ADR-011`, `ADR-041`, and `ADR-049` are recorded in [../decisions/](../decisions/)
 instead, as lightweight decisions.
