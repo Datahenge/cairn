@@ -1,6 +1,6 @@
 """Checks over the real recipe files for the lineage build (BR-BUILD-024 to -026, ADR-088).
 
-These read the Containerfile and the scripts under ``resources/build/`` as text. They do not run the
+These read the Containerfile and the scripts under ``resources/`` as text. They do not run the
 scripts: ``with-toolchain.sh`` removes apt lists and packages and must never run on a developer
 machine.
 What they pin is the structure the requirements depend on: the toolchain is installed and removed in
@@ -17,7 +17,7 @@ import pytest
 
 from cairn import vendor
 
-BUILD_DIR = vendor.RECIPE_DIR / "resources" / "build"
+BUILD_DIR = vendor.RECIPE_DIR / "resources"
 SCRIPTS = ("with-toolchain.sh", "parent-bench.sh", "child-bench.sh")
 
 
@@ -91,8 +91,15 @@ def test_the_scripts_are_copied_so_an_edit_invalidates_the_layer_cache():
     """A bind mount's content is not part of every engine's cache key; a COPY layer's is."""
     text = _containerfile()
 
-    assert _stage(text, "parent").count("COPY resources/build/ /opt/cairn-build/") == 1
-    assert _stage(text, "final").count("COPY resources/build/ /opt/cairn-build/") == 1
+    for stage in ("parent", "final"):
+        copies = [
+            line
+            for line in _stage(text, stage).splitlines()
+            if line.startswith("COPY ") and line.endswith(" /opt/cairn-build/")
+        ]
+        assert len(copies) == 1
+        for name in ("toolchain.txt", *SCRIPTS):
+            assert f"resources/{name}" in copies[0]
 
 
 def test_the_script_installs_runs_then_removes_exactly_what_it_added():
@@ -168,3 +175,24 @@ def test_the_child_step_checks_conflicts_then_required_apps_after_the_apps_insta
 
     assert installs < conflict < required < script.index("xargs rm -fr")
     assert "/opt/cairn-build/check-required-apps.py" in script
+
+
+# --- the build inputs reach a wheel and a fresh checkout ----------------------
+
+
+def test_no_file_the_containerfile_copies_is_ignored_by_git():
+    """A recipe file git ignores is never committed or packaged, yet every test run in a working
+    tree still passes. Found 2026-12-29: a directory named ``build/`` matched ``.gitignore``, so the
+    scripts were absent from the installed package and `cairn-build` refused to start."""
+    repo = vendor.RECIPE_DIR.parents[2]
+    if not (repo / ".git").exists():
+        pytest.skip("not a git checkout")
+    paths = [
+        str((vendor.RECIPE_DIR / source).relative_to(repo))
+        for source in vendor._context_copies(vendor.containerfile_path())
+    ]
+    result = subprocess.run(
+        ["git", "check-ignore", *paths], cwd=repo, capture_output=True, text=True, check=False
+    )
+
+    assert result.returncode == 1, f"git ignores recipe inputs: {result.stdout}"

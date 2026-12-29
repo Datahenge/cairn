@@ -115,7 +115,7 @@ ARG FRAPPE_BRANCH=version-16
 ARG FRAPPE_PATH=https://github.com/frappe/frappe
 ARG PARENT_CACHE_BUST=""
 
-COPY resources/build/ /opt/cairn-build/
+COPY resources/toolchain.txt resources/with-toolchain.sh resources/parent-bench.sh resources/child-bench.sh /opt/cairn-build/
 
 RUN --mount=type=cache,id=cairn-yarn-uv,target=/home/frappe/.cache,uid=1000,gid=1000 \
     --mount=type=secret,id=apps_json,target=/opt/frappe/apps.json,uid=1000,gid=1000 \
@@ -134,8 +134,7 @@ USER root
 
 ARG CACHE_BUST=""
 
-COPY resources/build/ /opt/cairn-build/
-COPY resources/check-required-apps.py /opt/cairn-build/check-required-apps.py
+COPY resources/toolchain.txt resources/with-toolchain.sh resources/parent-bench.sh resources/child-bench.sh resources/check-required-apps.py /opt/cairn-build/
 
 # Same secrets and cache mount as the parent's step. After the apps install the step fails the build on a
 # dependency conflict (`uv pip check`, BR-BUILD-022) and on a missing required app (BR-BUILD-023).
